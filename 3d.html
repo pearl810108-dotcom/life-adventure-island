@@ -1,0 +1,2847 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>生活冒險島 3D 🌟 微縮浮島探索地圖</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Three.js 與 OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <!-- 載入圓潤童趣中文字體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Zen Maru Gothic', 'Noto Sans TC', sans-serif;
+      background-color: #7cc6c8;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    /* 3D 空間投影至 2D 螢幕的白色膠囊地標標籤 (仿政策島設計) */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      overflow: hidden;
+    }
+
+    .island-pill-label {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: auto;
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+      border-radius: 999px;
+      padding: 6px 14px 6px 8px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16), 0 2px 0 rgba(255, 255, 255, 0.9) inset;
+      border: 2px solid rgba(255, 255, 255, 0.95);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, opacity 0.25s ease;
+    }
+
+    .island-pill-label:hover, .island-pill-label:active {
+      transform: translate(-50%, -108%) scale(1.06);
+      box-shadow: 0 12px 26px rgba(15, 23, 42, 0.24);
+      z-index: 25;
+    }
+
+    .island-pill-label::after {
+      content: '';
+      position: absolute;
+      bottom: -7px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-width: 7px 6px 0;
+      border-style: solid;
+      border-color: rgba(255, 255, 255, 0.96) transparent transparent transparent;
+    }
+
+    .pill-num {
+      background: #ef4444;
+      color: #ffffff;
+      font-weight: 900;
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      letter-spacing: 0.03em;
+    }
+
+    .pill-title {
+      color: #1e293b;
+      font-weight: 900;
+      font-size: 13px;
+    }
+
+    @media (min-width: 640px) {
+      .pill-title { font-size: 14px; }
+    }
+
+    .pill-progress {
+      font-size: 11px;
+      font-weight: 800;
+      color: #0284c7;
+      background: #e0f2fe;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+
+    .glass-capsule {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
+      border: 2px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
+    }
+
+    .tool-btn {
+      transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .tool-btn:active {
+      transform: scale(0.92);
+    }
+    .tool-btn.active {
+      background: #1e293b;
+      color: #ffffff;
+      box-shadow: 0 4px 10px rgba(30, 41, 59, 0.25);
+    }
+
+    .btn-bubbly {
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease;
+      box-shadow: 0 4px 0 rgba(15, 23, 42, 0.16);
+    }
+    .btn-bubbly:active {
+      transform: translateY(3px) scale(0.97);
+      box-shadow: 0 1px 0 rgba(15, 23, 42, 0.16);
+    }
+
+    .drawer-panel {
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+
+    @keyframes starBurst {
+      0% { transform: translate(-50%, -50%) scale(0.2) rotate(-15deg); opacity: 0; }
+      25% { transform: translate(-50%, -95%) scale(1.25) rotate(8deg); opacity: 1; }
+      75% { transform: translate(-50%, -155%) scale(1.05) rotate(-5deg); opacity: 1; }
+      100% { transform: translate(-50%, -215%) scale(0.85) rotate(0deg); opacity: 0; }
+    }
+    .star-burst-anim {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      animation: starBurst 1.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes confettiFall {
+      0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(105vh) rotate(720deg); opacity: 0; }
+    }
+    .confetti-piece {
+      position: fixed;
+      top: 0;
+      width: 10px;
+      height: 14px;
+      border-radius: 3px;
+      z-index: 9998;
+      pointer-events: none;
+      animation: confettiFall 2.2s linear forwards;
+    }
+
+    .progress-striped {
+      background-image: linear-gradient(
+        45deg,
+        rgba(255, 255, 255, 0.28) 25%,
+        transparent 25%,
+        transparent 50%,
+        rgba(255, 255, 255, 0.28) 50%,
+        rgba(255, 255, 255, 0.28) 75%,
+        transparent 75%,
+        transparent
+      );
+      background-size: 1.25rem 1.25rem;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== 1. 登入歡迎與首次家長引導精靈遮罩 ==================== -->
+  <div id="welcome-overlay" class="fixed inset-0 z-[100] bg-gradient-to-b from-sky-200/95 via-teal-100/95 to-amber-100/95 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+    
+    <!-- 模式 A：首次使用 3 步驟家長歡迎引導精靈 (Onboarding) -->
+    <div id="onboarding-wizard-card" class="hidden bg-white/95 rounded-[2rem] max-w-lg w-full p-6 sm:p-7 shadow-2xl border-4 border-white relative my-auto">
+      <div class="flex items-center justify-between mb-3">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-black">
+          <span>🏝️ 新家庭歡迎引導</span>
+        </span>
+        <span id="onboard-step-badge" class="text-xs font-black text-sky-600 bg-sky-50 px-3 py-1 rounded-full border border-sky-200">步驟 1 / 3</span>
+      </div>
+
+      <!-- 步驟進度條 -->
+      <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden mb-5">
+        <div id="onboard-progress-bar" class="h-full bg-gradient-to-r from-amber-400 to-rose-400 transition-all duration-300" style="width: 33.3%"></div>
+      </div>
+
+      <!-- 步驟 1：設定學期與第一位小冒險家 -->
+      <div id="onboard-step-1" class="space-y-4">
+        <div class="text-center">
+          <h2 class="text-xl sm:text-2xl font-black text-slate-800">歡迎來到生活冒險島！</h2>
+          <p class="text-xs sm:text-sm font-bold text-slate-500 mt-1">先為寶貝建立專屬的冒險檔案吧（之後可隨時新增多位孩子）</p>
+        </div>
+
+        <div class="bg-sky-50/80 p-3.5 rounded-2xl border border-sky-200">
+          <label class="block text-xs font-black text-sky-900 mb-1">📅 目前學期名稱</label>
+          <input id="onboard-semester-input" type="text" value="115學年度上學期" placeholder="例如：115學年度上學期"
+            class="w-full px-3.5 py-2 rounded-xl border-2 border-sky-200 focus:border-sky-500 outline-none font-bold text-sm bg-white" />
+        </div>
+
+        <div class="bg-amber-50/80 p-3.5 rounded-2xl border border-amber-200 space-y-2.5">
+          <label class="block text-xs font-black text-amber-900">🧒 孩子的暱稱與專屬頭像</label>
+          <input id="onboard-child-name" type="text" value="小冒險家" placeholder="輸入孩子的小名（例如：小宇、晴晴）"
+            class="w-full px-3.5 py-2 rounded-xl border-2 border-amber-200 focus:border-amber-500 outline-none font-black text-sm bg-white" />
+          <div id="onboard-avatar-picker" class="grid grid-cols-5 gap-2 pt-1"></div>
+        </div>
+
+        <button onclick="nextOnboardingStep(2)" class="btn-bubbly w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-500 text-white font-black text-base">
+          下一步：許下終極願望 ➡️
+        </button>
+      </div>
+
+      <!-- 步驟 2：設定第4階段終極願望清單與密碼提示 -->
+      <div id="onboard-step-2" class="hidden space-y-4">
+        <div class="text-center">
+          <div class="text-3xl mb-1">🌠</div>
+          <h2 class="text-xl sm:text-2xl font-black text-slate-800">許下「終極願望清單」</h2>
+          <p class="text-xs sm:text-sm font-bold text-slate-500 mt-1">和孩子一起討論累積滿分後最想實現的第 4 階段大獎吧！</p>
+        </div>
+
+        <div class="bg-purple-50 p-4 rounded-2xl border-2 border-purple-200">
+          <label class="block text-xs font-black text-purple-900 mb-1.5">🎁 第 4 階段終極願望內容（可先略過，隨時可改）</label>
+          <textarea id="onboard-wish-input" rows="2" placeholder="例如：去遊樂園玩一整天、買一套夢想積木、去動物園露營..."
+            class="w-full px-3.5 py-2 rounded-xl border-2 border-purple-200 focus:border-purple-500 outline-none font-bold text-sm bg-white"></textarea>
+        </div>
+
+        <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-3 flex items-center gap-3">
+          <span class="text-2xl">🔑</span>
+          <div class="text-left">
+            <div class="text-xs font-black text-amber-900">家長預設管理密碼：<span class="px-2 py-0.5 rounded bg-amber-400 text-amber-950">0000</span></div>
+            <p class="text-[11px] font-bold text-amber-800/90 mt-0.5">點擊頂部「設定」即可修改任務項目、獎勵內容與自訂新密碼。</p>
+          </div>
+        </div>
+
+        <div class="flex gap-2.5">
+          <button onclick="nextOnboardingStep(1)" class="w-1/3 py-3.5 rounded-2xl bg-slate-100 text-slate-600 font-black text-sm">⬅️ 上一步</button>
+          <button onclick="nextOnboardingStep(3)" class="btn-bubbly flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-purple-500 to-pink-500 text-white font-black text-base">
+            下一步：雲端同步選項 ➡️
+          </button>
+        </div>
+      </div>
+
+      <!-- 步驟 3：可選填 Firebase 雲端同步網址 -->
+      <div id="onboard-step-3" class="hidden space-y-4">
+        <div class="text-center">
+          <div class="text-3xl mb-1">☁️</div>
+          <h2 class="text-xl sm:text-2xl font-black text-slate-800">多裝置雲端同步（選填）</h2>
+          <p class="text-xs font-bold text-slate-500 mt-1">若想跟另一半或孩子的平板即時同步，可貼上您自己的 Firebase 網址；若單機使用直接按完成即可！</p>
+        </div>
+
+        <div class="bg-sky-50 border-2 border-sky-200 rounded-2xl p-3.5 space-y-2 text-left">
+          <label class="block text-xs font-black text-sky-900">🔗 Firebase Realtime Database 網址（選填）</label>
+          <input id="onboard-firebase-url" type="url" placeholder="https://xxx-default-rtdb.firebasedatabase.app"
+            class="w-full px-3 py-2 rounded-xl border-2 border-sky-200 focus:border-sky-500 outline-none font-bold text-xs bg-white" />
+          <p class="text-[11px] font-bold text-sky-700 leading-relaxed">
+            💡 留空即為「純本機模式」（資料安全存於此裝置瀏覽器，各家庭完全獨立）。日後隨時可至「設定 ＞ ☁️ 雲端同步」補填網址並查看 3 分鐘申請教學。
+          </p>
+        </div>
+
+        <div class="flex gap-2.5">
+          <button onclick="nextOnboardingStep(2)" class="w-1/3 py-3.5 rounded-2xl bg-slate-100 text-slate-600 font-black text-sm">⬅️ 上一步</button>
+          <button onclick="completeOnboardingAndEnter()" class="btn-bubbly flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-400 to-rose-400 text-white font-black text-base shadow-lg">
+            ⛵ 完成設定！登上冒險島
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 模式 B：日常登入孩子選擇卡片 (已完成首次引導後顯示) -->
+    <div id="regular-welcome-card" class="bg-white/95 rounded-[2rem] max-w-md w-full p-6 sm:p-8 shadow-2xl border-4 border-white text-center relative overflow-hidden">
+      <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-black mb-3">
+        <span>🏝️ 3D 微縮生活探索世界</span>
+      </div>
+      <h1 class="text-2xl sm:text-3xl font-black text-slate-800 tracking-wide mb-1">歡迎來到生活冒險島</h1>
+      <p class="text-xs sm:text-sm font-bold text-slate-500 mb-5">請點選今天要登島的小冒險家，開啟聲音與任務之旅！</p>
+
+      <!-- 孩子選擇卡片區 -->
+      <div id="welcome-children-grid" class="grid grid-cols-2 gap-3 mb-5"></div>
+
+      <button onclick="enterAdventureIsland()" class="btn-bubbly w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-400 to-rose-400 text-white font-black text-lg tracking-wide shadow-lg flex items-center justify-center gap-2">
+        <span>⛵</span>
+        <span>出發！登上冒險島</span>
+      </button>
+
+      <button onclick="openOnboardingWizard()" class="mt-3 text-xs font-bold text-slate-400 hover:text-sky-600 underline">
+        重新開啟新家庭引導精靈
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== 2. Three.js 3D 場景畫布與浮動標籤層 ==================== -->
+  <div id="canvas-container"></div>
+  <div id="labels-layer"></div>
+
+  <!-- ==================== 3. 頂部 HUD：左上角品牌卡 + 中央雙膠囊工具列 + 右上雲端同步狀態 ==================== -->
+  <header class="fixed top-3 left-3 right-3 z-30 pointer-events-none flex flex-col lg:flex-row items-center lg:items-start justify-between gap-2.5">
+    
+    <!-- 左上角品牌資訊卡 -->
+    <div class="glass-capsule pointer-events-auto rounded-2xl sm:rounded-3xl px-4 py-2.5 sm:px-5 sm:py-3 flex items-center justify-between lg:justify-start gap-3 w-full lg:w-auto">
+      <div>
+        <div class="flex items-center gap-2">
+          <h2 class="text-lg sm:text-xl font-black text-slate-800 tracking-tight leading-none">生活冒險島</h2>
+          <span id="hud-semester-tag" class="px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 text-[11px] font-black">115上學期</span>
+          <!-- 雲端同步狀態小徽章 (手機與桌機皆可見，點擊可立即同步) -->
+          <button onclick="handleSyncBadgeClick()" id="hud-sync-badge"
+            class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-black flex items-center gap-1 hover:bg-sky-50 transition-colors"
+            title="點擊查看同步狀態或手動更新">
+            <span id="hud-sync-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+            <span id="hud-sync-text">本機模式</span>
+          </button>
+        </div>
+        <div class="flex items-center gap-1.5 mt-1">
+          <span class="text-xs font-black text-rose-500 tracking-wider">LIFE ISLAND</span>
+          <span class="text-slate-300">|</span>
+          <span id="hud-date-text" class="text-xs font-bold text-slate-500">載入中...</span>
+        </div>
+      </div>
+
+      <!-- 手機版快速切換孩子按鈕 -->
+      <div class="flex items-center gap-1.5 lg:hidden" id="mobile-child-pills"></div>
+    </div>
+
+    <!-- 中央懸浮白色雙膠囊工具列 -->
+    <div class="pointer-events-auto flex flex-wrap items-center justify-center gap-2 max-w-full">
+      
+      <!-- 膠囊 A：4段天色光影切換器 (清晨 / 白天 / 黃昏 / 夜晚) -->
+      <div class="glass-capsule rounded-full p-1 flex items-center gap-0.5" title="切換島嶼天色光影">
+        <button onclick="setTimeOfDay('dawn')" id="tod-dawn" class="tool-btn w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-slate-600 hover:bg-slate-100" title="清晨光影">
+          <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 10V2M4.93 10.93l1.41 1.41M2 18h2M20 18h2M19.07 10.93l-1.41 1.41M22 22H2M8 18a4 4 0 0 1 8 0"/></svg>
+        </button>
+        <button onclick="setTimeOfDay('day')" id="tod-day" class="tool-btn active w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center" title="晴朗白天">
+          <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+        <button onclick="setTimeOfDay('sunset')" id="tod-sunset" class="tool-btn w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-slate-600 hover:bg-slate-100" title="夕陽黃昏">
+          <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 18a5 5 0 0 0-10 0M12 9V2M4.22 10.22l1.42 1.42M1 18h2M21 18h2M18.36 11.64l1.42-1.42M23 22H1"/></svg>
+        </button>
+        <button onclick="setTimeOfDay('night')" id="tod-night" class="tool-btn w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-slate-600 hover:bg-slate-100" title="星空夜晚">
+          <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+      </div>
+
+      <!-- 膠囊 B：鳥瞰 / 名牌 / 獎勵 / 加分 / 日誌 / 分享 / 設定 -->
+      <div class="glass-capsule rounded-full p-1 flex items-center gap-0.5 sm:gap-1">
+        <button onclick="resetCameraBirdView()" id="btn-birdview" class="tool-btn active px-2.5 sm:px-3.5 py-1.5 rounded-full flex flex-col items-center justify-center" title="鳥瞰全景視角">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 22 12 12 22 2 12 12 2"/></svg>
+          <span class="text-[10px] font-black mt-0.5">鳥瞰</span>
+        </button>
+
+        <button onclick="toggleLabelsVisibility()" id="btn-toggle-labels" class="tool-btn px-2.5 sm:px-3.5 py-1.5 rounded-full flex flex-col items-center justify-center text-slate-700 hover:bg-slate-100" title="顯示/隱藏島嶼名牌">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="7" width="18" height="10" rx="5"/></svg>
+          <span class="text-[10px] font-black mt-0.5">名牌</span>
+        </button>
+
+        <button onclick="openRewardsModal()" class="tool-btn relative px-2.5 sm:px-3.5 py-1.5 rounded-full flex flex-col items-center justify-center text-amber-700 hover:bg-amber-50" title="階段獎勵與願望清單">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-3-5-3-5 0s5 0 5 0zm0 0c2-3 5-3 5 0s-5 0-5 0z"/></svg>
+          <span class="text-[10px] font-black mt-0.5">獎勵</span>
+          <span id="hud-claim-dot" class="hidden absolute top-1 right-1.5 w-2.5 h-2.5 rounded-full bg-red-500 animate-ping"></span>
+        </button>
+
+        <button onclick="openBonusModal()" class="tool-btn px-2.5 sm:px-3.5 py-1.5 rounded-full flex flex-col items-center justify-center text-rose-600 hover:bg-rose-50" title="特別表現加分">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span class="text-[10px] font-black mt-0.5">加分</span>
+        </button>
+
+        <button onclick="openHistoryModal()" class="tool-btn px-2.5 sm:px-3.5 py-1.5 rounded-full flex flex-col items-center justify-center text-teal-700 hover:bg-teal-50" title="每日冒險日誌">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="3" width="16" height="18" rx="2"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/></svg>
+          <span class="text-[10px] font-black mt-0.5">日誌</span>
+        </button>
+
+        <button onclick="openShareModal()" class="tool-btn px-2.5 sm:px-3.5 py-1.5 rounded-full flex flex-col items-center justify-center text-indigo-600 hover:bg-indigo-50" title="分享給家人或其他家長">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          <span class="text-[10px] font-black mt-0.5">分享</span>
+        </button>
+
+        <button onclick="openParentModal()" class="tool-btn px-2.5 sm:px-3.5 py-1.5 rounded-full flex flex-col items-center justify-center text-slate-700 hover:bg-slate-100" title="家長管理設定 (預設密碼 0000)">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="text-[10px] font-black mt-0.5">設定</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 右上角桌機版孩子切換器與語音開關 -->
+    <div class="hidden lg:flex glass-capsule pointer-events-auto rounded-full p-1.5 items-center gap-1.5">
+      <div id="desktop-child-pills" class="flex items-center gap-1"></div>
+      <button onclick="toggleVoice()" id="voice-btn-desktop" class="w-9 h-9 rounded-full bg-emerald-500 text-white flex items-center justify-center text-base shadow-sm" title="語音開關">
+        🔊
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== 4. 島嶼任務抽屜面板 ==================== -->
+  <aside id="island-task-drawer"
+    class="drawer-panel fixed z-40 bottom-0 left-0 right-0 md:top-24 md:bottom-28 md:left-auto md:right-4 md:w-[420px] max-h-[76vh] md:max-h-none bg-white/96 backdrop-blur-xl rounded-t-[2rem] md:rounded-[2rem] shadow-2xl border-t-4 md:border-4 border-white flex flex-col transform translate-y-full md:translate-y-0 md:translate-x-[120%] opacity-0 pointer-events-none">
+    
+    <!-- 抽屜頂部標題與關閉 -->
+    <div id="drawer-header-banner" class="p-4 sm:p-5 rounded-t-[1.75rem] text-white relative shrink-0 bg-gradient-to-r from-amber-400 to-orange-500">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <span id="drawer-island-num" class="px-2.5 py-0.5 rounded-full bg-white text-slate-900 font-black text-xs">01</span>
+          <h3 id="drawer-island-title" class="text-xl sm:text-2xl font-black tracking-wide">早上起床島</h3>
+        </div>
+        <button onclick="closeIslandDrawer()" class="w-9 h-9 rounded-full bg-black/20 hover:bg-black/30 text-white font-black text-lg flex items-center justify-center">
+          ✕
+        </button>
+      </div>
+
+      <p id="drawer-island-desc" class="text-xs sm:text-sm font-bold text-white/95 mt-1">
+        完成島上所有任務，即可獲得全區 Bonus 大獎勵！
+      </p>
+
+      <!-- 島嶼完成進度條 -->
+      <div class="mt-3 flex items-center gap-2.5">
+        <div class="flex-1 h-3 bg-black/20 rounded-full overflow-hidden p-0.5">
+          <div id="drawer-progress-bar" class="h-full bg-yellow-300 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <span id="drawer-progress-text" class="text-xs font-black whitespace-nowrap">0/6 (Bonus +3)</span>
+      </div>
+    </div>
+
+    <!-- 任務清單捲動區 -->
+    <div id="drawer-tasks-container" class="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-2.5"></div>
+  </aside>
+
+  <!-- ==================== 5. 底部孩子互動狀態列 & 階段寶箱進度條 ==================== -->
+  <footer class="fixed bottom-3 left-3 right-3 z-30 pointer-events-none">
+    <div class="max-w-5xl mx-auto glass-capsule pointer-events-auto rounded-3xl p-2.5 sm:px-5 sm:py-3 flex flex-col md:flex-row items-center justify-between gap-2.5">
+      
+      <!-- 左側：小島精靈問候語氣泡 + 語音重播 -->
+      <div class="flex items-center gap-2.5 w-full md:w-auto md:max-w-[42%]">
+        <button onclick="speakGreeting(true)" class="relative w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-amber-300 to-orange-400 flex items-center justify-center text-2xl shrink-0 shadow border-2 border-white active:scale-95" title="點擊聽問候語音">
+          <span id="footer-child-avatar">🦁</span>
+          <span class="absolute -bottom-1 -right-1 text-xs bg-white rounded-full px-1 shadow">🔊</span>
+        </button>
+        <div class="flex-1 min-w-0 bg-amber-50/90 border border-amber-200 rounded-2xl px-3 py-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-black text-amber-700">小島精靈問候：</span>
+            <button onclick="toggleVoice()" id="voice-btn-mobile" class="lg:hidden text-xs font-black text-emerald-700">🔊 語音開</button>
+          </div>
+          <p id="footer-greeting-text" class="text-xs sm:text-sm font-extrabold text-slate-800 truncate">
+            Hi, 小冒險家你好，你要來完成哪項任務呢？
+          </p>
+        </div>
+      </div>
+
+      <!-- 中間：今日積分 & 累計總積分徽章 -->
+      <div class="flex items-center justify-between md:justify-center gap-2 w-full md:w-auto">
+        <div class="flex items-center gap-2 flex-1 md:flex-initial">
+          <div class="flex-1 md:flex-initial bg-sky-50 border border-sky-200 rounded-2xl px-3 py-1.5 flex items-center justify-between md:justify-start gap-2">
+            <span class="text-xs font-bold text-sky-700">今日積分</span>
+            <span id="footer-today-pts" class="text-lg sm:text-xl font-black text-sky-600">0</span>
+          </div>
+          <div class="flex-1 md:flex-initial bg-amber-50 border border-amber-200 rounded-2xl px-3 py-1.5 flex items-center justify-between md:justify-start gap-2">
+            <span class="text-xs font-bold text-amber-700">累計總分</span>
+            <span id="footer-total-pts" class="text-lg sm:text-xl font-black text-orange-600">0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右側：階段寶藏視覺化進度條 -->
+      <div onclick="openRewardsModal()" class="cursor-pointer w-full md:w-[34%] bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-2xl px-3 py-1.5 transition-colors">
+        <div class="flex items-center justify-between text-[11px] font-black mb-1">
+          <span class="text-slate-600">🎁 階段寶箱進度</span>
+          <span id="footer-next-stage-hint" class="text-orange-600">距第1階還差 30 分</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+          <div id="footer-progress-bar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 rounded-full progress-striped transition-all duration-500" style="width: 0%"></div>
+        </div>
+        <div id="footer-stage-dots" class="flex justify-between text-[10px] font-bold text-slate-400 mt-0.5 px-0.5"></div>
+      </div>
+
+    </div>
+  </footer>
+
+  <!-- ==================== 彈窗 1：任務示範圖文與短片說明 ==================== -->
+  <div id="demo-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 border-4 border-sky-200 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <span class="px-3 py-1 rounded-full bg-sky-100 text-sky-800 text-xs font-black">👀 任務示範小教室</span>
+        <button onclick="closeModal('demo-modal')" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-black text-lg">✕</button>
+      </div>
+      <h3 id="demo-task-title" class="text-xl sm:text-2xl font-black text-slate-800 mb-3">刷牙洗臉</h3>
+      <div id="demo-svg-container" class="bg-gradient-to-b from-sky-50 to-amber-50 rounded-2xl p-4 border-2 border-sky-100 mb-4 flex items-center justify-center"></div>
+      <div class="bg-amber-50 rounded-2xl p-4 border border-amber-200 mb-4">
+        <div class="text-xs font-black text-amber-700 mb-1">💡 冒險步驟秘訣：</div>
+        <p id="demo-task-guide" class="text-sm sm:text-base font-bold text-slate-700 leading-relaxed whitespace-pre-line"></p>
+      </div>
+      <div id="demo-media-container" class="hidden mb-4">
+        <div class="text-xs font-black text-slate-500 mb-1.5">🎬 示範影片 / 圖片：</div>
+        <div id="demo-media-content" class="rounded-2xl overflow-hidden border border-slate-200 bg-black/5"></div>
+      </div>
+      <button onclick="closeModal('demo-modal')" class="btn-bubbly w-full py-3.5 rounded-2xl bg-sky-500 text-white font-black text-base">
+        我知道了，回去完成任務！🚀
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== 彈窗 2：特別表現加分 ==================== -->
+  <div id="bonus-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 border-4 border-rose-200 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-xl font-black text-rose-600 flex items-center gap-1.5">
+          <span>🌟 特別表現加分</span>
+        </h3>
+        <button onclick="closeModal('bonus-modal')" class="w-9 h-9 rounded-full bg-slate-100 text-slate-700 font-black text-lg">✕</button>
+      </div>
+      <p class="text-xs sm:text-sm font-bold text-slate-600 mb-3">
+        表揚 <span id="bonus-child-name" class="text-rose-600 font-black">小冒險家</span> 在清單以外的優良表現：
+      </p>
+      <div class="flex flex-wrap gap-1.5 mb-3">
+        <button type="button" onclick="selectBonusTag('🏫 老師稱讚在校表現優良')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold">🏫 老師稱讚在校表現優良</button>
+        <button type="button" onclick="selectBonusTag('💝 主動幫忙做家事/照顧家人')" class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold">💝 主動幫忙/貼心表現</button>
+        <button type="button" onclick="selectBonusTag('🦁 勇敢嘗試與克服困難')" class="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold">🦁 勇敢嘗試新事物</button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-black text-slate-600 mb-1">加分原因說明</label>
+          <input id="bonus-reason-input" type="text" placeholder="輸入具體好表現..." class="w-full px-4 py-2.5 rounded-2xl border-2 border-slate-200 focus:border-rose-400 outline-none font-bold text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-black text-slate-600 mb-1">加分數值 (+1 ~ +5 分)</label>
+          <div class="grid grid-cols-5 gap-2">
+            <button type="button" onclick="setBonusPoints(1)" class="bonus-pt-btn py-2 rounded-xl font-black border-2 border-rose-400 bg-rose-500 text-white" data-pt="1">+1</button>
+            <button type="button" onclick="setBonusPoints(2)" class="bonus-pt-btn py-2 rounded-xl font-black border-2 border-slate-200 bg-slate-50 text-slate-700" data-pt="2">+2</button>
+            <button type="button" onclick="setBonusPoints(3)" class="bonus-pt-btn py-2 rounded-xl font-black border-2 border-slate-200 bg-slate-50 text-slate-700" data-pt="3">+3</button>
+            <button type="button" onclick="setBonusPoints(4)" class="bonus-pt-btn py-2 rounded-xl font-black border-2 border-slate-200 bg-slate-50 text-slate-700" data-pt="4">+4</button>
+            <button type="button" onclick="setBonusPoints(5)" class="bonus-pt-btn py-2 rounded-xl font-black border-2 border-slate-200 bg-slate-50 text-slate-700" data-pt="5">+5</button>
+          </div>
+        </div>
+      </div>
+      <button onclick="submitExtraBonus()" class="btn-bubbly w-full mt-5 py-3.5 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 text-white font-black text-base">
+        ✨ 頒發特別星星！
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== 彈窗 3：四階段實體獎勵與終極願望清單 ==================== -->
+  <div id="rewards-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 border-4 border-amber-200 shadow-2xl">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-xl sm:text-2xl font-black text-amber-700 flex items-center gap-2">
+          <span>🎁 冒險寶藏與終極願望清單</span>
+        </h3>
+        <button onclick="closeModal('rewards-modal')" class="w-9 h-9 rounded-full bg-slate-100 text-slate-700 font-black text-lg">✕</button>
+      </div>
+      <p class="text-xs sm:text-sm font-bold text-slate-600 mb-4">
+        目前累計總積分：<span id="rewards-modal-points" class="text-xl font-black text-orange-600">0</span> 分
+      </p>
+
+      <!-- 終極願望清單許願卡片 -->
+      <div class="bg-gradient-to-r from-purple-50 to-indigo-50 rounded-2xl p-4 border-2 border-purple-200 mb-4">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-sm font-black text-purple-800">🌠 <span id="wish-child-name">小冒險家</span> 的終極願望清單（第4階段大獎）</span>
+          <span id="wish-updated-date" class="text-[11px] font-bold text-purple-600">開學前夕許願</span>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input id="wish-content-input" type="text" placeholder="輸入你的終極大願望（可依約定隨時修改）..."
+            class="flex-1 px-3.5 py-2.5 rounded-xl border-2 border-purple-200 focus:border-purple-500 outline-none font-bold text-sm bg-white" />
+          <button onclick="saveWishList()" class="btn-bubbly px-4 py-2.5 rounded-xl bg-purple-600 text-white font-black text-xs sm:text-sm shrink-0">
+            💾 儲存願望
+          </button>
+        </div>
+      </div>
+
+      <!-- 四階段獎勵列表 -->
+      <div id="rewards-stages-list" class="space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- ==================== 彈窗 4：每日冒險日誌 ==================== -->
+  <div id="history-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 border-4 border-teal-200 shadow-2xl">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-xl sm:text-2xl font-black text-teal-800 flex items-center gap-2">
+          <span>📅 每日冒險日誌紀錄</span>
+        </h3>
+        <button onclick="closeModal('history-modal')" class="w-9 h-9 rounded-full bg-slate-100 text-slate-700 font-black text-lg">✕</button>
+      </div>
+      <p class="text-xs font-bold text-slate-500 mb-4">系統自動保存每天的積分明細，跨日自動更新今日挑戰狀態！</p>
+      <div id="history-logs-container" class="space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- ==================== 彈窗 5：家長管理後台 ==================== -->
+  <div id="parent-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 hidden items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-3xl max-w-3xl w-full max-h-[92vh] overflow-y-auto p-5 sm:p-6 border-4 border-slate-500 shadow-2xl">
+      <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-200">
+        <h3 class="text-xl font-black text-slate-800">⚙️ 家長自訂管理後台</h3>
+        <button onclick="closeModal('parent-modal')" class="w-9 h-9 rounded-full bg-slate-100 text-slate-700 font-black text-lg">✕</button>
+      </div>
+
+      <!-- PIN 碼驗證閘門 -->
+      <div id="parent-pin-gate" class="py-5 text-center max-w-sm mx-auto">
+        <div class="text-4xl mb-2">🔐</div>
+        <h4 class="text-lg font-black text-slate-800 mb-2">請輸入家長管理密碼</h4>
+        <div class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-900 text-xs font-black mb-4">
+          <span>🔑 首次使用預設密碼：<span class="px-1.5 py-0.5 rounded bg-amber-400 text-amber-950">0000</span>（進入後可自訂新密碼）</span>
+        </div>
+        <input id="parent-pin-input" type="password" maxlength="8" inputmode="numeric" placeholder="請輸入密碼 (預設 0000)"
+          class="w-full text-center text-xl tracking-widest py-2.5 rounded-2xl border-2 border-slate-300 focus:border-sky-500 outline-none font-black mb-2" />
+        <p id="parent-pin-error" class="text-xs font-bold text-red-500 mb-2 hidden">密碼錯誤，請再試一次！（若未修改過請輸入 0000）</p>
+        <div class="flex gap-2 mt-2">
+          <button onclick="quickDemoUnlock()" class="flex-1 py-3 rounded-2xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-black text-xs">一鍵免輸密碼進入</button>
+          <button onclick="verifyParentPin()" class="flex-1 py-3 rounded-2xl bg-slate-800 text-white font-black text-sm">確認解鎖</button>
+        </div>
+      </div>
+
+      <!-- 家長設定主介面 -->
+      <div id="parent-settings-body" class="hidden">
+        <div class="flex flex-wrap gap-1.5 mb-4 bg-slate-100 p-1.5 rounded-2xl">
+          <button onclick="switchParentTab('profiles')" id="ptab-profiles" class="ptab-btn flex-1 py-2 px-2 rounded-xl font-black text-xs bg-white text-slate-800 shadow">👶 孩子與學期</button>
+          <button onclick="switchParentTab('tasks')" id="ptab-tasks" class="ptab-btn flex-1 py-2 px-2 rounded-xl font-black text-xs text-slate-600">🏝️ 任務與示範</button>
+          <button onclick="switchParentTab('rewards')" id="ptab-rewards" class="ptab-btn flex-1 py-2 px-2 rounded-xl font-black text-xs text-slate-600">🎁 四階段獎勵</button>
+          <button onclick="switchParentTab('cloud')" id="ptab-cloud" class="ptab-btn flex-1 py-2 px-2 rounded-xl font-black text-xs text-sky-700">☁️ 雲端同步</button>
+          <button onclick="switchParentTab('system')" id="ptab-system" class="ptab-btn flex-1 py-2 px-2 rounded-xl font-black text-xs text-slate-600">🛡️ 密碼與備份</button>
+        </div>
+
+        <!-- 分頁 A：孩子與學期 -->
+        <div id="pview-profiles" class="pview-section space-y-4">
+          <div class="bg-sky-50 p-4 rounded-2xl border border-sky-200">
+            <label class="block text-sm font-black text-sky-900 mb-1.5">📅 學期版本設定</label>
+            <div class="flex flex-wrap gap-1.5 mb-2">
+              <button type="button" onclick="setSemesterPreset('115上學期')" class="px-2.5 py-1 rounded-lg bg-white border border-sky-300 text-xs font-bold text-sky-800">115上學期</button>
+              <button type="button" onclick="setSemesterPreset('115下學期')" class="px-2.5 py-1 rounded-lg bg-white border border-sky-300 text-xs font-bold text-sky-800">115下學期</button>
+              <button type="button" onclick="setSemesterPreset('寒暑假冒險版')" class="px-2.5 py-1 rounded-lg bg-white border border-sky-300 text-xs font-bold text-sky-800">寒暑假冒險版</button>
+            </div>
+            <div class="flex gap-2">
+              <input id="setting-semester-input" type="text" class="flex-1 px-3 py-2 rounded-xl border-2 border-sky-200 font-bold text-sm" />
+              <button onclick="saveSemesterName()" class="px-4 py-2 rounded-xl bg-sky-600 text-white font-black text-sm">套用</button>
+            </div>
+          </div>
+          <div class="bg-amber-50 p-4 rounded-2xl border border-amber-200">
+            <div class="flex items-center justify-between mb-2">
+              <label class="text-sm font-black text-amber-900">🧒 孩子檔案管理</label>
+              <button onclick="addNewChildProfile()" class="px-3 py-1.5 rounded-xl bg-amber-500 text-white font-black text-xs">+ 新增孩子</button>
+            </div>
+            <div id="parent-children-list" class="space-y-2"></div>
+          </div>
+        </div>
+
+        <!-- 分頁 B：島嶼任務與示範 -->
+        <div id="pview-tasks" class="pview-section hidden space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-100 p-3 rounded-2xl">
+            <select id="parent-island-select" onchange="renderParentTasksEditor()" class="px-3 py-2 rounded-xl border-2 border-slate-300 font-black text-sm bg-white"></select>
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-black text-slate-600">全區Bonus:</span>
+              <input id="parent-island-bonus-input" type="number" min="0" max="50" onchange="updateIslandBonusPoints()" class="w-14 px-2 py-1.5 rounded-xl border-2 border-slate-300 text-center font-black text-sm bg-white" />
+              <button onclick="addNewTaskToIsland()" class="px-3 py-2 rounded-xl bg-emerald-600 text-white font-black text-xs">+ 新增項目</button>
+            </div>
+          </div>
+          <div id="parent-tasks-editor-list" class="space-y-2.5 max-h-[45vh] overflow-y-auto pr-1"></div>
+        </div>
+
+        <!-- 分頁 C：四階段獎勵 -->
+        <div id="pview-rewards" class="pview-section hidden space-y-3">
+          <div id="parent-rewards-editor-list" class="space-y-2.5"></div>
+          <button onclick="saveParentRewards()" class="btn-bubbly w-full py-3 rounded-2xl bg-amber-500 text-white font-black text-sm">💾 儲存四階段獎勵設定</button>
+        </div>
+
+        <!-- 分頁 D：Firebase Realtime Database 跨裝置雲端同步 -->
+        <div id="pview-cloud" class="pview-section hidden space-y-4">
+          <div class="bg-gradient-to-r from-sky-50 to-indigo-50 p-4 rounded-2xl border-2 border-sky-200 space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 class="text-sm sm:text-base font-black text-sky-900 flex items-center gap-1.5">
+                <span>☁️ Firebase Realtime Database 跨裝置即時同步</span>
+              </h4>
+              <span id="cloud-conn-status-pill" class="px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700 text-xs font-black">未連線（純本機）</span>
+            </div>
+
+            <p class="text-xs font-bold text-slate-600 leading-relaxed">
+              貼上您自己申請的免費 Firebase Realtime Database 網址，全家人（爸爸、媽媽、孩子平板）就能即時同步積分與任務勾選狀態；資料完全儲存在您自己的 Google 帳號中！
+            </p>
+
+            <div>
+              <label class="block text-xs font-black text-sky-900 mb-1">🔗 您的 Firebase 資料庫網址：</label>
+              <input id="firebase-db-url-input" type="url" placeholder="https://your-project-default-rtdb.asia-southeast1.firebasedatabase.app"
+                class="w-full px-3.5 py-2.5 rounded-xl border-2 border-sky-300 focus:border-sky-600 outline-none font-bold text-xs sm:text-sm bg-white" />
+              <p id="cloud-last-sync-time" class="text-[11px] font-bold text-slate-500 mt-1">尚無雲端同步紀錄</p>
+            </div>
+
+            <!-- 操作按鈕群：防止新裝置空白資料誤覆蓋雲端舊資料 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <button onclick="connectAndSaveFirebase()" class="btn-bubbly py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black text-xs flex items-center justify-center gap-1.5">
+                <span>🔗</span>
+                <span>1. 測試連線並啟用同步</span>
+              </button>
+              <button onclick="copyFamilySyncLink()" class="btn-bubbly py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs flex items-center justify-center gap-1.5">
+                <span>📲</span>
+                <span>2. 複製家人專屬同步連結</span>
+              </button>
+              <button onclick="manualPushToFirebase()" class="py-2 px-3 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300 font-black text-xs">
+                ⬆️ 將本機資料上傳覆蓋雲端
+              </button>
+              <button onclick="manualPullFromFirebase()" class="py-2 px-3 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 font-black text-xs">
+                ⬇️ 從雲端下載最新資料到本機
+              </button>
+            </div>
+
+            <div class="flex justify-end pt-1">
+              <button onclick="disconnectFirebase()" class="text-xs font-bold text-rose-600 hover:underline">
+                中斷雲端連線（切回純本機儲存）
+              </button>
+            </div>
+          </div>
+
+          <!-- 內建給其他家長看的 3 分鐘申請教學與規則複製 -->
+          <details class="bg-white rounded-2xl border-2 border-slate-200 p-4 group" open>
+            <summary class="cursor-pointer font-black text-xs sm:text-sm text-slate-800 flex items-center justify-between">
+              <span>📖 給家長的 3 分鐘免費申請教學（免設定網域）</span>
+              <span class="text-sky-600 text-xs">點擊展開/收合</span>
+            </summary>
+            <div class="mt-3 space-y-2.5 text-xs font-bold text-slate-600 leading-relaxed border-t border-slate-100 pt-3">
+              <p><span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-black">步驟 1</span> 前往 <a href="https://console.firebase.google.com/" target="_blank" class="text-sky-600 underline">Firebase 控制台</a>，用 Google 帳號登入並建立新專案（可關閉 Google Analytics）。</p>
+              <p><span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-black">步驟 2</span> 左側選單點選 <b>建構 ＞ Realtime Database</b>，點擊「建立資料庫」，地點選新加坡，先以<b>測試模式</b>啟動。</p>
+              <p><span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-black">步驟 3</span> 複製資料視窗上方的 <code>https://...firebasedatabase.app</code> 網址，貼進上方輸入框按「測試連線並啟用同步」。</p>
+              <div class="bg-amber-50 p-3 rounded-xl border border-amber-200 space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-amber-900 font-black">⚠️ 避免 30 天後到期的永久規則設定：</span>
+                  <button onclick="copyFirebaseRules()" class="px-2.5 py-1 rounded-lg bg-amber-400 text-amber-950 font-black text-[11px]">📋 複製規則</button>
+                </div>
+                <p class="text-[11px] text-amber-800">在 Firebase 的「規則 (Rules)」分頁貼上以下內容並按發布即可永久使用：</p>
+                <pre id="firebase-rules-snippet" class="bg-slate-800 text-emerald-300 p-2 rounded-lg text-[11px] overflow-x-auto font-mono">{
+  "rules": {
+    "family_island_sync": {
+      ".read": true,
+      ".write": true
+    }
+  }
+}</pre>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <!-- 分頁 E：密碼、分數與資料備份 -->
+        <div id="pview-system" class="pview-section hidden space-y-4">
+          <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2">
+            <h4 class="text-sm font-black text-slate-800">🔐 修改家長管理密碼</h4>
+            <div class="flex gap-2">
+              <input id="new-pin-input" type="text" maxlength="8" placeholder="新密碼 (留空則關閉密碼鎖)" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 font-bold text-sm" />
+              <button onclick="updateParentPin()" class="px-4 py-2 rounded-xl bg-slate-800 text-white font-black text-sm">更新</button>
+            </div>
+            <p class="text-xs font-bold text-slate-500" id="pin-status-label"></p>
+          </div>
+          <div class="bg-orange-50 p-4 rounded-2xl border border-orange-200 space-y-2">
+            <h4 class="text-sm font-black text-orange-900">🛠️ 手動修正當前孩子累計總分</h4>
+            <div class="flex gap-2">
+              <input id="manual-total-points-input" type="number" min="0" class="w-32 px-3 py-2 rounded-xl border border-orange-300 font-black text-sm" />
+              <button onclick="applyManualTotalPoints()" class="px-4 py-2 rounded-xl bg-orange-500 text-white font-black text-sm">套用分數</button>
+            </div>
+          </div>
+          <div class="bg-sky-50 p-4 rounded-2xl border border-sky-200 space-y-2.5">
+            <h4 class="text-sm font-black text-sky-900">💾 家庭資料備份與換機轉移 (JSON)</h4>
+            <p class="text-xs font-bold text-sky-800">若未使用雲端同步，可先匯出備份檔再到新手機匯入。</p>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="exportBackupData()" class="px-4 py-2 rounded-xl bg-sky-600 text-white font-black text-xs">📤 匯出家庭備份檔</button>
+              <label class="cursor-pointer px-4 py-2 rounded-xl bg-white border-2 border-sky-300 text-sky-800 font-black text-xs">
+                📥 匯入備份檔還原
+                <input type="file" accept=".json" onchange="importBackupData(event)" class="hidden" />
+              </label>
+              <button onclick="openOnboardingWizard(); closeModal('parent-modal');" class="px-4 py-2 rounded-xl bg-amber-100 text-amber-900 font-black text-xs">🪄 重新開啟歡迎引導精靈</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 彈窗 6：一鍵分享給家人或其他家長 ==================== -->
+  <div id="share-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 border-4 border-indigo-200 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-xl font-black text-indigo-800 flex items-center gap-1.5">
+          <span>💌 分享生活冒險島</span>
+        </h3>
+        <button onclick="closeModal('share-modal')" class="w-9 h-9 rounded-full bg-slate-100 text-slate-700 font-black text-lg">✕</button>
+      </div>
+
+      <!-- 選項 1：傳給家人（含雲端同步網址） -->
+      <div id="share-family-sync-box" class="bg-sky-50 border-2 border-sky-200 rounded-2xl p-3.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs sm:text-sm font-black text-sky-900">👨‍👩‍👧‍👦 傳給另一半 / 孩子平板（同步進度）</span>
+          <span id="share-sync-status-tag" class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[10px] font-black">尚未綁定雲端</span>
+        </div>
+        <p class="text-xs font-bold text-slate-600">
+          已設定 Firebase 雲端網址時，傳送「家人專屬同步連結」給家人，點開即自動連線並同步同一個家庭的積分！
+        </p>
+        <button onclick="copyFamilySyncLink()" class="btn-bubbly w-full py-2.5 rounded-xl bg-sky-600 text-white font-black text-xs sm:text-sm">
+          📲 複製家人專屬同步連結
+        </button>
+      </div>
+
+      <!-- 選項 2：公開分享給其他家長（獨立檔案） -->
+      <div class="bg-indigo-50/80 border-2 border-indigo-200 rounded-2xl p-3.5 space-y-2">
+        <div class="text-xs sm:text-sm font-black text-indigo-900">🌟 推薦給其他有小孩的家長（各自獨立使用）</div>
+        <p class="text-[11px] font-bold text-slate-600">
+          此連結不含您的私人資料庫網址，其他家長點開後會自動建立屬於他們自己的獨立家庭檔案！
+        </p>
+        <textarea id="share-message-text" readonly rows="4"
+          class="w-full p-2.5 rounded-xl bg-white border border-indigo-200 text-xs font-bold text-slate-700 leading-relaxed outline-none"></textarea>
+        <button onclick="copyShareMessage()" class="btn-bubbly w-full py-3 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-black text-xs sm:text-sm">
+          📋 複製公開推薦文案與網址
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 輕量提示 Toast -->
+  <div id="toast-container" class="fixed top-24 left-1/2 -translate-x-1/2 z-[10000] pointer-events-none flex flex-col gap-2 items-center w-11/12 max-w-md"></div>
+
+  <script>
+    // =========================================================================
+    // 1. 狀態、五大微縮島嶼資料與 Firebase Realtime Database 同步核心
+    // =========================================================================
+    const STORAGE_KEY = 'life_adventure_island_3d_v3';
+    const FIREBASE_URL_KEY = 'life_adventure_firebase_url_v1';
+
+    function getTodayDateString() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+
+    const DEFAULT_ISLANDS = [
+      {
+        id: 'morning',
+        num: '01',
+        name: '早上起床',
+        fullName: '01 早上起床島',
+        desc: '晨光屋舍與太陽鐘樓！精神飽滿迎接新的一天，準時出發上學！',
+        colorHex: 0xf6b96c,
+        accentColor: 'from-amber-400 to-orange-500',
+        pos: { x: -10, z: 4 },
+        radius: 5.2,
+        height: 1.4,
+        bonusPoints: 3,
+        tasks: [
+          { id: 'm1', title: '刷牙洗臉', points: 1, svgType: 'brush', guide: '1. 擠上適量牙膏，上下排牙齒與內側仔細刷乾淨。\n2. 用清水把臉洗乾淨並用毛巾擦乾。', mediaUrl: '' },
+          { id: 'm2', title: '換衣服', points: 1, svgType: 'clothes', guide: '1. 自己穿好上衣與褲子（或制服）。\n2. 檢查扣子與拉鍊有沒有拉好喔！', mediaUrl: '' },
+          { id: 'm3', title: '吃早餐', points: 1, svgType: 'breakfast', guide: '1. 專心坐在餐桌前享用營養早餐，不邊吃邊玩。', mediaUrl: '' },
+          { id: 'm4', title: '整理書包餐具水壺', points: 1, svgType: 'bag', guide: '1. 檢查聯絡簿與作業放進書包。\n2. 水壺裝滿水、餐具袋放進提袋。', mediaUrl: '' },
+          { id: 'm5', title: '穿鞋出門', points: 1, svgType: 'shoes', guide: '1. 穿好襪子與鞋子，黏緊魔鬼氈或綁好鞋帶快樂出門！', mediaUrl: '' },
+          { id: 'm6', title: '準時上學（8:20前到校）', points: 1, svgType: 'school', guide: '1. 在 8:20 以前走進校門口，精神抖擻跟老師說早安！', mediaUrl: '' }
+        ]
+      },
+      {
+        id: 'home',
+        num: '02',
+        name: '下課回家',
+        fullName: '02 下課回家島',
+        desc: '溫馨家園與泡泡浴屋！回家把物品歸位並洗個舒服的澡！',
+        colorHex: 0x8fd3a8,
+        accentColor: 'from-emerald-400 to-teal-500',
+        pos: { x: 2, z: 9 },
+        radius: 5.0,
+        height: 1.3,
+        bonusPoints: 3,
+        tasks: [
+          { id: 'h1', title: '脫鞋並把鞋子歸位', points: 1, svgType: 'shoes', guide: '1. 脫下鞋子後，把兩隻鞋子整齊放進鞋櫃或鞋架上。', mediaUrl: '' },
+          { id: 'h2', title: '把襪子和當日上學的髒衣服拿到洗衣籃', points: 1, svgType: 'laundry', guide: '1. 脫下的襪子與髒衣服直接送進洗衣籃，不亂丟客廳。', mediaUrl: '' },
+          { id: 'h3', title: '把餐具水壺拿到洗碗槽', points: 1, svgType: 'dishes', guide: '1. 從書包取出餐具盒與水壺，放進廚房洗碗槽。', mediaUrl: '' },
+          { id: 'h4', title: '洗澡', points: 1, svgType: 'bath', guide: '1. 洗頭、洗身體把汗水沖乾淨，穿上乾淨居家服。', mediaUrl: '' }
+        ]
+      },
+      {
+        id: 'food',
+        num: '03',
+        name: '飲食營養',
+        fullName: '03 飲食營養島',
+        desc: '美味餐桌廣場與水壺噴泉！營養均衡不挑食的健康小超人！',
+        colorHex: 0xf4978e,
+        accentColor: 'from-rose-400 to-pink-500',
+        pos: { x: 10, z: 0 },
+        radius: 5.0,
+        height: 1.5,
+        bonusPoints: 3,
+        tasks: [
+          { id: 'f1', title: '飯前洗手', points: 1, svgType: 'washhands', guide: '1. 用肥皂搓洗雙手20秒，把細菌全部趕跑再吃飯！', mediaUrl: '' },
+          { id: 'f2', title: '不挑食', points: 1, svgType: 'veggies', guide: '1. 青菜、肉肉、水果都要均衡吃，身體才會長高高！', mediaUrl: '' },
+          { id: 'f3', title: '30分鐘內專心把飯吃完', points: 1, svgType: 'eatfast', guide: '1. 吃飯時不看電視不玩玩具，30分鐘內專心吃完。', mediaUrl: '' },
+          { id: 'f4', title: '每天喝水', points: 1, svgType: 'water', guide: '1. 每天多喝白開水，補充水分讓頭腦更聰明！', mediaUrl: '' },
+          { id: 'f5', title: '把吃完的餐具收到洗碗槽', points: 1, svgType: 'dishes', guide: '1. 吃完飯自己端起碗筷放進廚房洗碗槽。', mediaUrl: '' }
+        ]
+      },
+      {
+        id: 'study',
+        num: '04',
+        name: '學習與習慣',
+        fullName: '04 學習與習慣島',
+        desc: '書本圖書館與月亮睡眠小屋！自律時間管理與閱讀都能難不倒我！',
+        colorHex: 0x82b6e8,
+        accentColor: 'from-sky-400 to-indigo-500',
+        pos: { x: 1, z: -8 },
+        radius: 5.8,
+        height: 1.7,
+        bonusPoints: 4,
+        tasks: [
+          { id: 's1', title: '先完成作業', points: 1, svgType: 'homework', guide: '1. 回家先拿出功課與鉛筆盒，工整寫完並檢查。', mediaUrl: '' },
+          { id: 's2', title: '每天看電視不超過30分鐘', points: 1, svgType: 'screen', guide: '1. 保護亮晶晶的眼睛，看電視最多30分鐘。', mediaUrl: '' },
+          { id: 's3', title: '每天玩平板不超過30分鐘', points: 1, svgType: 'screen', guide: '1. 玩平板前先設定計時器30分鐘，愛護視力。', mediaUrl: '' },
+          { id: 's4', title: '依約定時間到就關閉電視或平板', points: 1, svgType: 'clock', guide: '1. 時間到不生氣不賴皮，自己按下關閉鍵！', mediaUrl: '' },
+          { id: 's5', title: '晚上9點上床睡覺', points: 1, svgType: 'sleep', guide: '1. 9點前上床蓋好被被閉眼睛，充足睡眠長高高！', mediaUrl: '' },
+          { id: 's6', title: '玩具收拾', points: 1, svgType: 'toys', guide: '1. 玩完的積木、車車或娃娃，通通送回玩具箱。', mediaUrl: '' },
+          { id: 's7', title: '看一本書', points: 1, svgType: 'read', guide: '1. 每天閱讀一本繪本或故事書，探索知識寶庫！', mediaUrl: '' },
+          { id: 's8', title: '幫忙做家事', points: 1, svgType: 'chores', guide: '1. 擦桌子、摺衣服或幫忙擺碗筷都是超棒小幫手！', mediaUrl: '' }
+        ]
+      },
+      {
+        id: 'manner',
+        num: '05',
+        name: '禮貌與情緒',
+        fullName: '05 禮貌與情緒島',
+        desc: '愛心彩虹橋與笑臉小花園！溫柔有禮貌，懂得照顧自己與家人的情緒！',
+        colorHex: 0xc8a2e8,
+        accentColor: 'from-purple-400 to-fuchsia-500',
+        pos: { x: -10, z: -6 },
+        radius: 4.8,
+        height: 1.5,
+        bonusPoints: 3,
+        tasks: [
+          { id: 'p1', title: '跟家人說早安晚安', points: 1, svgType: 'greet', guide: '1. 早上起床微笑說「早安」，睡前給家人擁抱說「晚安」。', mediaUrl: '' },
+          { id: 'p2', title: '會說請謝謝對不起', points: 1, svgType: 'polite', guide: '1. 請人幫忙說「請」，收到幫助說「謝謝」，做錯事勇敢說「對不起」。', mediaUrl: '' },
+          { id: 'p3', title: '情緒管理', points: 1, svgType: 'emotion', guide: '1. 生氣難過時先深呼吸三次，用好好說話代替哭鬧！', mediaUrl: '' }
+        ]
+      }
+    ];
+
+    const DEFAULT_REWARDS = [
+      { stage: 1, title: '第1階段獎勵', targetPoints: 30, desc: '獎勵金 50 元 ＋ 平板遊戲使用券 30 分鐘', icon: '🥉' },
+      { stage: 2, title: '第2階段獎勵', targetPoints: 80, desc: '免做家事券 2 張 ＋ 當月夜市玩 2 次', icon: '🥈' },
+      { stage: 3, title: '第3階段獎勵', targetPoints: 150, desc: '週末一日遊（地點自選） ＋ 終極願望清單修改券', icon: '🥇' },
+      { stage: 4, title: '第4階段終極大獎', targetPoints: 250, desc: '實現你的「終極願望清單」！（開學前夕許願並記錄在系統內）', icon: '👑' }
+    ];
+
+    function createInitialChild(id, name, avatar) {
+      const today = getTodayDateString();
+      return {
+        id,
+        name,
+        avatar,
+        totalPoints: 0,
+        lastActiveDate: today,
+        dailyRecords: {
+          [today]: {
+            completedTasks: [],
+            islandBonusAwarded: [],
+            extraBonuses: [],
+            pointsEarned: 0
+          }
+        },
+        claimedStages: [],
+        wishList: { content: '', updatedAt: '' }
+      };
+    }
+
+    const DEFAULT_STATE = {
+      onboardingCompleted: false,
+      updatedAt: 0,
+      semester: '115學年度上學期',
+      parentPin: '0000',
+      voiceEnabled: true,
+      activeChildId: 'child_1',
+      islands: JSON.parse(JSON.stringify(DEFAULT_ISLANDS)),
+      rewards: JSON.parse(JSON.stringify(DEFAULT_REWARDS)),
+      children: [
+        createInitialChild('child_1', '小冒險家', '🦁')
+      ]
+    };
+
+    let firebaseDbUrl = localStorage.getItem(FIREBASE_URL_KEY) || '';
+    let isSyncingNow = false;
+    let lastCloudSyncLabel = '';
+    let appState = loadAppState();
+    let selectedIslandId = null;
+    let labelsVisible = true;
+    let selectedBonusPoints = 1;
+    let parentUnlocked = false;
+    let currentTimeOfDay = 'day';
+    let onboardingSelectedAvatar = '🦁';
+
+    // 格式化 Firebase Realtime Database 網址
+    function normalizeFirebaseUrl(raw) {
+      if (!raw) return '';
+      let url = raw.trim();
+      if (!url) return '';
+      if (!url.startsWith('http://') && !url.startsWith('https://')) {
+        url = 'https://' + url;
+      }
+      url = url.replace(/\/+$/, '');
+      url = url.replace(/\/family_island_sync\.json$/i, '');
+      url = url.replace(/\.json$/i, '');
+      return url;
+    }
+
+    function updateSyncStatusUI(status, text) {
+      const badge = document.getElementById('hud-sync-badge');
+      const dot = document.getElementById('hud-sync-dot');
+      const label = document.getElementById('hud-sync-text');
+      const pill = document.getElementById('cloud-conn-status-pill');
+      const shareTag = document.getElementById('share-sync-status-tag');
+
+      if (!badge) return;
+      if (status === 'connected') {
+        badge.className = 'px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black flex items-center gap-1 hover:bg-emerald-100 transition-colors';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        label.textContent = text || '雲端已同步';
+        if (pill) { pill.className = 'px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-black'; pill.textContent = '● 雲端同步中'; }
+        if (shareTag) { shareTag.className = 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black'; shareTag.textContent = '已啟用雲端同步'; }
+      } else if (status === 'syncing') {
+        badge.className = 'px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-black flex items-center gap-1';
+        dot.className = 'w-2 h-2 rounded-full bg-sky-500 animate-ping';
+        label.textContent = text || '同步中...';
+      } else if (status === 'error') {
+        badge.className = 'px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-black flex items-center gap-1';
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        label.textContent = text || '同步異常';
+        if (pill) { pill.className = 'px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 text-xs font-black'; pill.textContent = '⚠️ 連線異常'; }
+      } else {
+        badge.className = 'px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-black flex items-center gap-1 hover:bg-sky-50 transition-colors';
+        dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+        label.textContent = '本機模式';
+        if (pill) { pill.className = 'px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700 text-xs font-black'; pill.textContent = '未連線（純本機）'; }
+        if (shareTag) { shareTag.className = 'px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[10px] font-black'; shareTag.textContent = '尚未綁定雲端'; }
+      }
+    }
+
+    // 推送本機資料至 Firebase Realtime Database
+    async function pushStateToFirebase(silent = true) {
+      if (!firebaseDbUrl) return false;
+      try {
+        updateSyncStatusUI('syncing', '上傳中...');
+        const res = await fetch(`${firebaseDbUrl}/family_island_sync.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(appState)
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const nowStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+        lastCloudSyncLabel = `最後同步：${nowStr}`;
+        const timeEl = document.getElementById('cloud-last-sync-time');
+        if (timeEl) timeEl.textContent = lastCloudSyncLabel;
+        updateSyncStatusUI('connected', '雲端已同步');
+        return true;
+      } catch (err) {
+        updateSyncStatusUI('error', '同步失敗');
+        if (!silent) showToast('❌ 雲端上傳失敗，請確認 Firebase 網址與規則設定');
+        return false;
+      }
+    }
+
+    // 從 Firebase Realtime Database 拉取資料
+    async function pullStateFromFirebase(forceOverwrite = false, silent = true) {
+      if (!firebaseDbUrl || isSyncingNow) return false;
+      isSyncingNow = true;
+      try {
+        if (!silent) updateSyncStatusUI('syncing', '下載中...');
+        const res = await fetch(`${firebaseDbUrl}/family_island_sync.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const cloudData = await res.json();
+
+        const nowStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+        lastCloudSyncLabel = `最後檢查：${nowStr}`;
+        const timeEl = document.getElementById('cloud-last-sync-time');
+        if (timeEl) timeEl.textContent = lastCloudSyncLabel;
+
+        if (cloudData && cloudData.children && cloudData.islands) {
+          const localTime = Number(appState.updatedAt) || 0;
+          const cloudTime = Number(cloudData.updatedAt) || 0;
+          if (forceOverwrite || cloudTime > localTime) {
+            appState = cloudData;
+            appState.onboardingCompleted = true;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            buildProjectedLabelsDOM();
+            renderAllUI();
+            if (selectedIslandId) renderDrawerTasks();
+            if (!silent) showToast('☁️ 已從雲端同步最新家庭進度！', 'bonus');
+          }
+          updateSyncStatusUI('connected', '雲端已同步');
+          isSyncingNow = false;
+          return 'has_data';
+        } else {
+          // 雲端目前為空（首次建立的全新資料庫）
+          updateSyncStatusUI('connected', '雲端待初始化');
+          isSyncingNow = false;
+          return 'empty';
+        }
+      } catch (err) {
+        updateSyncStatusUI('error', '連線失敗');
+        if (!silent) showToast('❌ 無法讀取 Firebase 資料庫，請檢查網址與規則');
+        isSyncingNow = false;
+        return false;
+      }
+    }
+
+    function loadAppState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
+        const parsed = JSON.parse(raw);
+        if (!parsed.children || !parsed.children.length) {
+          parsed.children = [createInitialChild('child_1', '小冒險家', '🦁')];
+        }
+        if (typeof parsed.onboardingCompleted === 'undefined') {
+          parsed.onboardingCompleted = true;
+        }
+        return parsed;
+      } catch (e) {
+        return JSON.parse(JSON.stringify(DEFAULT_STATE));
+      }
+    }
+
+    function saveAppState() {
+      try {
+        appState.updatedAt = Date.now();
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        if (firebaseDbUrl) {
+          pushStateToFirebase(true);
+        }
+      } catch (e) {
+        console.error('儲存失敗', e);
+      }
+    }
+
+    function getActiveChild() {
+      let c = appState.children.find(x => x.id === appState.activeChildId);
+      if (!c) {
+        c = appState.children[0];
+        appState.activeChildId = c.id;
+      }
+      ensureTodayRecord(c);
+      return c;
+    }
+
+    function ensureTodayRecord(child) {
+      const today = getTodayDateString();
+      if (!child.dailyRecords) child.dailyRecords = {};
+      if (!child.dailyRecords[today]) {
+        child.dailyRecords[today] = {
+          completedTasks: [],
+          islandBonusAwarded: [],
+          extraBonuses: [],
+          pointsEarned: 0
+        };
+      }
+      child.lastActiveDate = today;
+      return child.dailyRecords[today];
+    }
+
+    // =========================================================================
+    // 2. Web Audio 音效合成 & Web Speech 中文語音
+    // =========================================================================
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playStarSound() {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      [587.33, 880, 1174.66].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + i * 0.06);
+        gain.gain.setValueAtTime(0.001, now + i * 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.24, now + i * 0.06 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.35);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.06);
+        osc.stop(now + i * 0.06 + 0.36);
+      });
+    }
+
+    function playFanfareSound() {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const notes = [
+        { f: 523.25, t: 0, d: 0.14 },
+        { f: 659.25, t: 0.13, d: 0.14 },
+        { f: 783.99, t: 0.26, d: 0.14 },
+        { f: 1046.5, t: 0.40, d: 0.48 }
+      ];
+      notes.forEach(n => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(n.f, now + n.t);
+        gain.gain.setValueAtTime(0.001, now + n.t);
+        gain.gain.exponentialRampToValueAtTime(0.28, now + n.t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + n.t);
+        osc.stop(now + n.t + n.d + 0.05);
+      });
+    }
+
+    const PRAISE_LIST = [
+      '太棒了！你真是一個自律的小冒險家！',
+      '哇！好厲害喔，又收集到一顆閃亮星星了！',
+      '做得非常好，繼續保持這個超棒的好習慣！',
+      '給你一個大大的讚，離寶藏箱越來越近囉！',
+      '真了不起！爸爸媽媽一定會為你感到驕傲！'
+    ];
+
+    function speakText(text) {
+      if (!appState.voiceEnabled || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'zh-TW';
+        utter.rate = 1.04;
+        utter.pitch = 1.18;
+        const voices = window.speechSynthesis.getVoices();
+        const zhVoice = voices.find(v => v.lang.includes('zh-TW')) || voices.find(v => v.lang.includes('zh'));
+        if (zhVoice) utter.voice = zhVoice;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {}
+    }
+
+    function speakGreeting(force = false) {
+      const child = getActiveChild();
+      const msg = `Hi, ${child.name}你好，你要來完成哪項任務呢？`;
+      document.getElementById('footer-greeting-text').textContent = msg;
+      if (force || appState.voiceEnabled) {
+        speakText(msg);
+      }
+    }
+
+    function toggleVoice() {
+      appState.voiceEnabled = !appState.voiceEnabled;
+      saveAppState();
+      updateVoiceButtons();
+      if (appState.voiceEnabled) speakGreeting(true);
+      else if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    }
+
+    function updateVoiceButtons() {
+      const dBtn = document.getElementById('voice-btn-desktop');
+      const mBtn = document.getElementById('voice-btn-mobile');
+      if (appState.voiceEnabled) {
+        if (dBtn) { dBtn.textContent = '🔊'; dBtn.className = 'w-9 h-9 rounded-full bg-emerald-500 text-white flex items-center justify-center text-base shadow-sm'; }
+        if (mBtn) { mBtn.textContent = '🔊 語音開'; mBtn.className = 'lg:hidden text-xs font-black text-emerald-700'; }
+      } else {
+        if (dBtn) { dBtn.textContent = '🔇'; dBtn.className = 'w-9 h-9 rounded-full bg-slate-300 text-slate-600 flex items-center justify-center text-base'; }
+        if (mBtn) { mBtn.textContent = '🔇 靜音'; mBtn.className = 'lg:hidden text-xs font-black text-slate-400'; }
+      }
+    }
+
+    // =========================================================================
+    // 3. Three.js 3D 低多邊形（Low-Poly）微縮浮島群建構
+    // =========================================================================
+    let scene, camera, renderer, controls;
+    let sunLight, hemiLight, ambientLight;
+    let waterMesh, waterGeo, waterOrigY;
+    let islandGroups = {};
+    let islandHitMeshes = [];
+    let villagers = [];
+    let boats = [];
+    let cameraTargetPos = new THREE.Vector3(0, 26, 30);
+    let cameraLookAtTarget = new THREE.Vector3(0, 0, 0);
+    let isCameraAnimating = false;
+
+    const TIME_PRESETS = {
+      dawn: {
+        bg: 0xf7d6bf,
+        fog: 0xf7d6bf,
+        water: 0x73bfc4,
+        sunColor: 0xffb38a,
+        sunIntensity: 1.05,
+        hemiSky: 0xffe4d6,
+        hemiGround: 0x8da399
+      },
+      day: {
+        bg: 0xd9efe2,
+        fog: 0x89cfd1,
+        water: 0x6ec3c9,
+        sunColor: 0xfff8e7,
+        sunIntensity: 1.25,
+        hemiSky: 0xffffff,
+        hemiGround: 0x93b89c
+      },
+      sunset: {
+        bg: 0xf2a679,
+        fog: 0xe89674,
+        water: 0x579ea8,
+        sunColor: 0xff7b47,
+        sunIntensity: 1.15,
+        hemiSky: 0xffcba4,
+        hemiGround: 0x6c6874
+      },
+      night: {
+        bg: 0x1b2945,
+        fog: 0x1b2945,
+        water: 0x244866,
+        sunColor: 0x9bbcff,
+        sunIntensity: 0.75,
+        hemiSky: 0x4b6cb7,
+        hemiGround: 0x182848
+      }
+    };
+
+    function initThreeScene() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(TIME_PRESETS.day.bg);
+      scene.fog = new THREE.FogExp2(TIME_PRESETS.day.fog, 0.0085);
+
+      camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.5, 250);
+      camera.position.copy(cameraTargetPos);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      // OrbitControls 支援滑鼠與手機單指旋轉、雙指縮放
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.maxPolarAngle = Math.PI * 0.44;
+      controls.minPolarAngle = Math.PI * 0.14;
+      controls.minDistance = 12;
+      controls.maxDistance = 58;
+      controls.target.copy(cameraLookAtTarget);
+      controls.addEventListener('start', () => { isCameraAnimating = false; });
+
+      // 燈光系統
+      ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
+      scene.add(ambientLight);
+
+      hemiLight = new THREE.HemisphereLight(TIME_PRESETS.day.hemiSky, TIME_PRESETS.day.hemiGround, 0.65);
+      scene.add(hemiLight);
+
+      sunLight = new THREE.DirectionalLight(TIME_PRESETS.day.sunColor, TIME_PRESETS.day.sunIntensity);
+      sunLight.position.set(22, 34, 18);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 1024;
+      sunLight.shadow.mapSize.height = 1024;
+      sunLight.shadow.camera.near = 5;
+      sunLight.shadow.camera.far = 95;
+      const d = 26;
+      sunLight.shadow.camera.left = -d;
+      sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d;
+      sunLight.shadow.camera.bottom = -d;
+      scene.add(sunLight);
+
+      buildOceanAndTerrain();
+      buildFiveAdventureIslands();
+      buildBridgesAndBoats();
+      setupRaycasterInteraction();
+
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    function buildOceanAndTerrain() {
+      // 1. 波動低多邊形海域
+      waterGeo = new THREE.PlaneGeometry(220, 220, 48, 48);
+      waterGeo.rotateX(-Math.PI / 2);
+      const posAttr = waterGeo.attributes.position;
+      waterOrigY = new Float32Array(posAttr.count);
+      for (let i = 0; i < posAttr.count; i++) {
+        const y = (Math.random() - 0.5) * 0.18;
+        posAttr.setY(i, y);
+        waterOrigY[i] = y;
+      }
+      waterGeo.computeVertexNormals();
+
+      const waterMat = new THREE.MeshStandardMaterial({
+        color: TIME_PRESETS.day.water,
+        roughness: 0.35,
+        metalness: 0.08,
+        flatShading: true
+      });
+      waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.receiveShadow = true;
+      scene.add(waterMesh);
+
+      // 2. 遠景環繞綠意山丘與可愛小房子 (營造政策島遠景氛圍)
+      const hillMat = new THREE.MeshStandardMaterial({ color: 0xc2d8b4, roughness: 0.9, flatShading: true });
+      const treeLeafMat = new THREE.MeshStandardMaterial({ color: 0x76a873, roughness: 0.85, flatShading: true });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.9 });
+
+      for (let i = 0; i < 28; i++) {
+        const angle = (i / 28) * Math.PI * 2;
+        const dist = 48 + (i % 4) * 7;
+        const hx = Math.cos(angle) * dist;
+        const hz = Math.sin(angle) * dist;
+        const radius = 8 + (i % 5) * 2.5;
+        const height = 4 + (i % 4) * 2.2;
+
+        const hill = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 6), hillMat);
+        hill.position.set(hx, height * 0.45 - 0.3, hz);
+        hill.rotation.y = i * 0.7;
+        scene.add(hill);
+
+        // 山坡上的微型松樹
+        for (let t = 0; t < 3; t++) {
+          const tx = hx + (Math.random() - 0.5) * radius * 0.8;
+          const tz = hz + (Math.random() - 0.5) * radius * 0.8;
+          const tree = createLowPolyTree(0.75, treeLeafMat, trunkMat);
+          tree.position.set(tx, height * 0.45, tz);
+          scene.add(tree);
+        }
+      }
+
+      // 3. 點綴的迷你沙洲小島 (如政策島周圍的風車小島與圓石沙洲)
+      const sandMat = new THREE.MeshStandardMaterial({ color: 0xf1dfb6, roughness: 0.85, flatShading: true });
+      const grassPatchMat = new THREE.MeshStandardMaterial({ color: 0x99cf94, roughness: 0.8, flatShading: true });
+
+      const miniIslets = [
+        { x: -19, z: -2, r: 2.3 },
+        { x: -17, z: 12, r: 2.6 },
+        { x: 17, z: 10, r: 2.2 },
+        { x: 16, z: -11, r: 2.5 },
+        { x: -3, z: -17, r: 2.1 }
+      ];
+      miniIslets.forEach((m, idx) => {
+        const g = new THREE.Group();
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(m.r * 0.85, m.r * 1.15, 0.6, 8), sandMat);
+        base.position.y = 0.25;
+        base.receiveShadow = true;
+        g.add(base);
+
+        const top = new THREE.Mesh(new THREE.CylinderGeometry(m.r * 0.65, m.r * 0.8, 0.35, 8), grassPatchMat);
+        top.position.y = 0.65;
+        top.receiveShadow = true;
+        g.add(top);
+
+        const tree = createLowPolyTree(0.85, treeLeafMat, trunkMat);
+        tree.position.set(0.3, 0.8, 0);
+        g.add(tree);
+
+        if (idx % 2 === 0) {
+          const house = createCuteHouse(0xfffdf9, 0xe76f51, 0.75);
+          house.position.set(-0.5, 0.8, 0.4);
+          g.add(house);
+        }
+        g.position.set(m.x, 0, m.z);
+        scene.add(g);
+      });
+    }
+
+    function createLowPolyTree(scale = 1, leafMat, trunkMat) {
+      const tree = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14 * scale, 0.2 * scale, 0.7 * scale, 5), trunkMat);
+      trunk.position.y = 0.35 * scale;
+      trunk.castShadow = true;
+      tree.add(trunk);
+
+      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(0.65 * scale, 0), leafMat);
+      crown.position.y = 0.95 * scale;
+      crown.castShadow = true;
+      tree.add(crown);
+      return tree;
+    }
+
+    function createCuteHouse(wallColor, roofColor, scale = 1) {
+      const group = new THREE.Group();
+      const wallMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.75, flatShading: true });
+      const roofMat = new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.7, flatShading: true });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.3 * scale, 1.0 * scale, 1.1 * scale), wallMat);
+      body.position.y = 0.5 * scale;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      group.add(body);
+
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.05 * scale, 0.75 * scale, 4), roofMat);
+      roof.position.y = 1.35 * scale;
+      roof.rotation.y = Math.PI / 4;
+      roof.castShadow = true;
+      group.add(roof);
+
+      return group;
+    }
+
+    function buildFiveAdventureIslands() {
+      const sandRimMat = new THREE.MeshStandardMaterial({ color: 0xf4e3be, roughness: 0.85, flatShading: true });
+      const redRailMat = new THREE.MeshStandardMaterial({ color: 0xe76f51, roughness: 0.7, flatShading: true });
+      const whiteRailMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, flatShading: true });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x6ab06e, roughness: 0.8, flatShading: true });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8d6e63, roughness: 0.9 });
+
+      appState.islands.forEach((isl, idx) => {
+        const group = new THREE.Group();
+        group.position.set(isl.pos.x, 0, isl.pos.z);
+
+        // 1. 淺沙灘基座
+        const sandBase = new THREE.Mesh(
+          new THREE.CylinderGeometry(isl.radius * 1.06, isl.radius * 1.22, 0.55, 6),
+          sandRimMat
+        );
+        sandBase.position.y = 0.25;
+        sandBase.receiveShadow = true;
+        group.add(sandBase);
+
+        // 2. 六角形主題台地
+        const deckMat = new THREE.MeshStandardMaterial({
+          color: isl.colorHex,
+          roughness: 0.78,
+          flatShading: true
+        });
+        const deck = new THREE.Mesh(
+          new THREE.CylinderGeometry(isl.radius, isl.radius * 1.04, isl.height, 6),
+          deckMat
+        );
+        deck.position.y = 0.45 + isl.height * 0.5;
+        deck.castShadow = true;
+        deck.receiveShadow = true;
+        deck.userData = { islandId: isl.id };
+        group.add(deck);
+        islandHitMeshes.push(deck);
+
+        const topY = 0.45 + isl.height;
+
+        // 3. 紅白相間可愛港口護欄 (還原政策島圍欄特色)
+        const railSegments = 18;
+        for (let s = 0; s < railSegments; s++) {
+          const a = (s / railSegments) * Math.PI * 2;
+          const rx = Math.cos(a) * (isl.radius * 0.92);
+          const rz = Math.sin(a) * (isl.radius * 0.92);
+          const post = new THREE.Mesh(
+            new THREE.BoxGeometry(0.42, 0.34, 0.16),
+            s % 2 === 0 ? redRailMat : whiteRailMat
+          );
+          post.position.set(rx, topY + 0.17, rz);
+          post.rotation.y = -a + Math.PI / 2;
+          post.castShadow = true;
+          group.add(post);
+        }
+
+        // 4. 依島嶼主題放置地標建築與小樹
+        const mainHouse = createCuteHouse(
+          0xfffdf9,
+          idx === 0 ? 0xf59e0b : idx === 1 ? 0x10b981 : idx === 2 ? 0xf43f5e : idx === 3 ? 0x3b82f6 : 0xa855f7,
+          1.35
+        );
+        mainHouse.position.set(-0.9, topY, -0.7);
+        mainHouse.rotation.y = 0.35;
+        group.add(mainHouse);
+
+        const subHouse = createCuteHouse(0xfef3c7, 0xe76f51, 0.95);
+        subHouse.position.set(1.3, topY, -0.4);
+        subHouse.rotation.y = -0.4;
+        group.add(subHouse);
+
+        // 島上小樹林
+        const treeCoords = [
+          { x: -2.1, z: 1.2, s: 1.05 },
+          { x: 2.0, z: 1.4, s: 0.9 },
+          { x: 0.2, z: -2.2, s: 1.1 },
+          { x: -1.8, z: -1.8, s: 0.8 }
+        ];
+        treeCoords.forEach(tc => {
+          const tr = createLowPolyTree(tc.s, leafMat, trunkMat);
+          tr.position.set(tc.x, topY, tc.z);
+          group.add(tr);
+        });
+
+        // 5. 島上漫步的可愛微縮島民 (會自動來回走動)
+        const villagerColors = [0xff6b6b, 0x4ecdc4, 0xffe66d, 0x5c7cfa, 0xf06595];
+        for (let v = 0; v < 3; v++) {
+          const person = new THREE.Group();
+          const bodyM = new THREE.MeshStandardMaterial({ color: villagerColors[(idx + v) % villagerColors.length] });
+          const headM = new THREE.MeshStandardMaterial({ color: 0xffd8b1 });
+
+          const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.42, 6), bodyM);
+          torso.position.y = 0.21;
+          torso.castShadow = true;
+          person.add(torso);
+
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), headM);
+          head.position.y = 0.52;
+          head.castShadow = true;
+          person.add(head);
+
+          const angle = v * 2.1;
+          const dist = 1.4 + v * 0.45;
+          person.position.set(Math.cos(angle) * dist, topY, Math.sin(angle) * dist);
+          group.add(person);
+
+          villagers.push({
+            mesh: person,
+            centerX: 0,
+            centerZ: 0,
+            radius: dist,
+            angle,
+            speed: (0.45 + v * 0.15) * (v % 2 === 0 ? 1 : -1),
+            baseY: topY
+          });
+        }
+
+        scene.add(group);
+        islandGroups[isl.id] = {
+          group,
+          topY,
+          bounceTimer: 0
+        };
+      });
+    }
+
+    function buildBridgesAndBoats() {
+      // 連接島嶼之間的木棧橋樑
+      const bridgeMat = new THREE.MeshStandardMaterial({ color: 0xd9a066, roughness: 0.85, flatShading: true });
+      const pairs = [
+        ['morning', 'home'],
+        ['home', 'food'],
+        ['food', 'study'],
+        ['study', 'manner'],
+        ['manner', 'morning']
+      ];
+
+      pairs.forEach(([idA, idB]) => {
+        const a = appState.islands.find(i => i.id === idA);
+        const b = appState.islands.find(i => i.id === idB);
+        if (!a || !b) return;
+
+        const p1 = new THREE.Vector3(a.pos.x, 0.9, a.pos.z);
+        const p2 = new THREE.Vector3(b.pos.x, 0.9, b.pos.z);
+        const dist = p1.distanceTo(p2);
+        const mid = p1.clone().add(p2).multiplyScalar(0.5);
+
+        const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.24, dist * 0.62), bridgeMat);
+        bridge.position.copy(mid);
+        bridge.lookAt(p2);
+        bridge.castShadow = true;
+        bridge.receiveShadow = true;
+        scene.add(bridge);
+      });
+
+      // 海面上漂浮的白色小帆船
+      const hullMat = new THREE.MeshStandardMaterial({ color: 0xe76f51, flatShading: true });
+      const sailMat = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, side: THREE.DoubleSide });
+
+      const boatCoords = [
+        { x: -16, z: 5, r: 2.2, s: 0.35 },
+        { x: 9, z: 12, r: 2.5, s: -0.28 },
+        { x: 15, z: -6, r: 2.0, s: 0.32 },
+        { x: -4, z: 1.5, r: 1.4, s: 0.4 }
+      ];
+
+      boatCoords.forEach((bc, idx) => {
+        const boat = new THREE.Group();
+        const hull = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.25, 1.1), hullMat);
+        hull.position.y = 0.12;
+        boat.add(hull);
+
+        const sail = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.0, 3), sailMat);
+        sail.position.set(0, 0.72, 0);
+        boat.add(sail);
+
+        boat.position.set(bc.x, 0.08, bc.z);
+        scene.add(boat);
+        boats.push({ mesh: boat, cx: bc.x, cz: bc.z, r: bc.r, angle: idx * 1.5, speed: bc.s });
+      });
+    }
+
+    function setupRaycasterInteraction() {
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let downX = 0, downY = 0;
+
+      const dom = renderer.domElement;
+      dom.addEventListener('pointerdown', e => {
+        downX = e.clientX;
+        downY = e.clientY;
+      });
+
+      dom.addEventListener('pointerup', e => {
+        const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
+        if (dist > 8) return; // 拖曳旋轉時不觸發點擊
+
+        pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+        pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+
+        const hits = raycaster.intersectObjects(islandHitMeshes, false);
+        if (hits.length > 0) {
+          const islandId = hits[0].object.userData.islandId;
+          if (islandId) focusOnIsland(islandId);
+        }
+      });
+    }
+
+    function focusOnIsland(islandId) {
+      const isl = appState.islands.find(i => i.id === islandId);
+      if (!isl) return;
+
+      getAudioCtx();
+      playStarSound();
+
+      // 平滑拉近鏡頭至該島嶼
+      const isMobile = window.innerWidth < 768;
+      cameraLookAtTarget.set(isl.pos.x + (isMobile ? 0 : 2.5), 1.2, isl.pos.z + (isMobile ? 2.2 : 0));
+      cameraTargetPos.set(isl.pos.x + (isMobile ? 0 : 2.5), 15, isl.pos.z + 15);
+      isCameraAnimating = true;
+
+      document.getElementById('btn-birdview').classList.remove('active');
+      openIslandDrawer(islandId);
+    }
+
+    function resetCameraBirdView() {
+      cameraLookAtTarget.set(0, 0, 0);
+      cameraTargetPos.set(0, 26, 30);
+      isCameraAnimating = true;
+      document.getElementById('btn-birdview').classList.add('active');
+      closeIslandDrawer();
+    }
+
+    function setTimeOfDay(mode) {
+      currentTimeOfDay = mode;
+      const preset = TIME_PRESETS[mode] || TIME_PRESETS.day;
+      scene.background.setHex(preset.bg);
+      scene.fog.color.setHex(preset.fog);
+      waterMesh.material.color.setHex(preset.water);
+      sunLight.color.setHex(preset.sunColor);
+      sunLight.intensity = preset.sunIntensity;
+      hemiLight.color.setHex(preset.hemiSky);
+      hemiLight.groundColor.setHex(preset.hemiGround);
+
+      ['dawn', 'day', 'sunset', 'night'].forEach(k => {
+        const btn = document.getElementById(`tod-${k}`);
+        if (k === mode) btn.classList.add('active');
+        else btn.classList.remove('active');
+      });
+    }
+
+    function toggleLabelsVisibility() {
+      labelsVisible = !labelsVisible;
+      const layer = document.getElementById('labels-layer');
+      const btn = document.getElementById('btn-toggle-labels');
+      layer.style.opacity = labelsVisible ? '1' : '0';
+      layer.style.pointerEvents = labelsVisible ? 'none' : 'none';
+      document.querySelectorAll('.island-pill-label').forEach(el => {
+        el.style.pointerEvents = labelsVisible ? 'auto' : 'none';
+      });
+      if (!labelsVisible) btn.classList.add('active');
+      else btn.classList.remove('active');
+    }
+
+    function updateProjectedLabels() {
+      const child = getActiveChild();
+      const todayRec = ensureTodayRecord(child);
+
+      appState.islands.forEach(isl => {
+        const el = document.getElementById(`pill-label-${isl.id}`);
+        const obj = islandGroups[isl.id];
+        if (!el || !obj) return;
+
+        const worldPos = new THREE.Vector3(isl.pos.x, obj.topY + 2.4, isl.pos.z);
+        worldPos.project(camera);
+
+        if (worldPos.z > 1) {
+          el.style.display = 'none';
+          return;
+        }
+        el.style.display = 'flex';
+        const sx = (worldPos.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-(worldPos.y * 0.5) + 0.5) * window.innerHeight;
+        el.style.left = `${sx}px`;
+        el.style.top = `${sy}px`;
+
+        const total = isl.tasks.length;
+        const done = isl.tasks.filter(t => todayRec.completedTasks.includes(t.id)).length;
+        const progEl = el.querySelector('.pill-progress');
+        if (progEl) {
+          progEl.textContent = done === total && total > 0 ? '👑 完成' : `${done}/${total}`;
+          progEl.style.background = done === total && total > 0 ? '#fef08a' : '#e0f2fe';
+          progEl.style.color = done === total && total > 0 ? '#854d0e' : '#0284c7';
+        }
+      });
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    const clock = new THREE.Clock();
+    function animateLoop() {
+      requestAnimationFrame(animateLoop);
+      const dt = clock.getDelta();
+      const elapsed = clock.getElapsedTime();
+
+      // 1. 海浪微幅波動
+      if (waterGeo && waterOrigY) {
+        const pos = waterGeo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const z = pos.getZ(i);
+          pos.setY(i, waterOrigY[i] + Math.sin(elapsed * 1.6 + x * 0.25 + z * 0.2) * 0.08);
+        }
+        pos.needsUpdate = true;
+      }
+
+      // 2. 島上居民漫步動畫
+      villagers.forEach(v => {
+        v.angle += v.speed * dt;
+        v.mesh.position.x = Math.cos(v.angle) * v.radius;
+        v.mesh.position.z = Math.sin(v.angle) * v.radius;
+        v.mesh.position.y = v.baseY + Math.abs(Math.sin(elapsed * 7 + v.angle)) * 0.07;
+      });
+
+      // 3. 海面小帆船巡航
+      boats.forEach(b => {
+        b.angle += b.speed * dt;
+        b.mesh.position.x = b.cx + Math.cos(b.angle) * b.r;
+        b.mesh.position.z = b.cz + Math.sin(b.angle) * b.r;
+        b.mesh.rotation.y = -b.angle;
+      });
+
+      // 4. 任務完成時島嶼歡呼彈跳
+      Object.values(islandGroups).forEach(ig => {
+        if (ig.bounceTimer > 0) {
+          ig.bounceTimer = Math.max(0, ig.bounceTimer - dt * 2.5);
+          ig.group.position.y = Math.sin(ig.bounceTimer * Math.PI) * 0.55;
+        } else {
+          ig.group.position.y = 0;
+        }
+      });
+
+      // 5. 平滑鏡頭過渡
+      if (isCameraAnimating) {
+        camera.position.lerp(cameraTargetPos, 0.08);
+        controls.target.lerp(cameraLookAtTarget, 0.08);
+        if (camera.position.distanceTo(cameraTargetPos) < 0.15) {
+          isCameraAnimating = false;
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+      updateProjectedLabels();
+    }
+
+    // =========================================================================
+    // 4. 起始歡迎畫面、首次家長引導精靈與任務勾選互動邏輯
+    // =========================================================================
+    const AVATAR_OPTIONS = ['🦁', '🐰', '🐻', '🦊', '🐼', '🐶', '🐱', '🦄', '🦖', '🐧'];
+
+    function initWelcomeScreen() {
+      const overlay = document.getElementById('welcome-overlay');
+      overlay.style.display = 'flex';
+      overlay.style.opacity = '1';
+
+      if (!appState.onboardingCompleted) {
+        openOnboardingWizard();
+      } else {
+        document.getElementById('onboarding-wizard-card').classList.add('hidden');
+        document.getElementById('regular-welcome-card').classList.remove('hidden');
+        renderWelcomeOverlay();
+      }
+    }
+
+    function openOnboardingWizard() {
+      const overlay = document.getElementById('welcome-overlay');
+      overlay.style.display = 'flex';
+      overlay.style.opacity = '1';
+      document.getElementById('regular-welcome-card').classList.add('hidden');
+      document.getElementById('onboarding-wizard-card').classList.remove('hidden');
+
+      const child = getActiveChild();
+      document.getElementById('onboard-semester-input').value = appState.semester || '115學年度上學期';
+      document.getElementById('onboard-child-name').value = child.name || '小冒險家';
+      document.getElementById('onboard-wish-input').value = child.wishList?.content || '';
+      document.getElementById('onboard-firebase-url').value = firebaseDbUrl || '';
+      onboardingSelectedAvatar = child.avatar || '🦁';
+      renderOnboardingAvatars();
+      nextOnboardingStep(1);
+    }
+
+    function renderOnboardingAvatars() {
+      const container = document.getElementById('onboard-avatar-picker');
+      container.innerHTML = AVATAR_OPTIONS.map(av => `
+        <button type="button" onclick="selectOnboardingAvatar('${av}')"
+          class="py-1.5 rounded-xl text-2xl border-2 transition-all ${
+            onboardingSelectedAvatar === av
+              ? 'bg-amber-200 border-amber-500 scale-105 shadow-sm'
+              : 'bg-white border-slate-200 hover:border-amber-300'
+          }">${av}</button>
+      `).join('');
+    }
+
+    function selectOnboardingAvatar(av) {
+      onboardingSelectedAvatar = av;
+      renderOnboardingAvatars();
+    }
+
+    function nextOnboardingStep(step) {
+      [1, 2, 3].forEach(s => {
+        const el = document.getElementById(`onboard-step-${s}`);
+        if (s === step) el.classList.remove('hidden');
+        else el.classList.add('hidden');
+      });
+      document.getElementById('onboard-step-badge').textContent = `步驟 ${step} / 3`;
+      document.getElementById('onboard-progress-bar').style.width = `${(step / 3) * 100}%`;
+    }
+
+    async function completeOnboardingAndEnter() {
+      const sem = document.getElementById('onboard-semester-input').value.trim() || '115學年度上學期';
+      const cName = document.getElementById('onboard-child-name').value.trim() || '小冒險家';
+      const wish = document.getElementById('onboard-wish-input').value.trim();
+      const rawFbUrl = document.getElementById('onboard-firebase-url').value.trim();
+
+      appState.semester = sem;
+      appState.onboardingCompleted = true;
+      const child = getActiveChild();
+      child.name = cName;
+      child.avatar = onboardingSelectedAvatar;
+      if (wish) {
+        child.wishList = { content: wish, updatedAt: getTodayDateString() };
+      }
+
+      if (rawFbUrl) {
+        firebaseDbUrl = normalizeFirebaseUrl(rawFbUrl);
+        localStorage.setItem(FIREBASE_URL_KEY, firebaseDbUrl);
+        const res = await pullStateFromFirebase(false, true);
+        if (res === 'empty') {
+          await pushStateToFirebase(true);
+        }
+      }
+
+      saveAppState();
+      renderAllUI();
+      enterAdventureIsland();
+      showToast(firebaseDbUrl ? '☁️ 已啟用雲端同步並建立冒險島！' : '🎉 家庭專屬生活冒險島建立完成！');
+    }
+
+    function renderWelcomeOverlay() {
+      const grid = document.getElementById('welcome-children-grid');
+      grid.innerHTML = appState.children.map(c => {
+        const isSel = c.id === appState.activeChildId;
+        return `
+          <div onclick="selectWelcomeChild('${c.id}')"
+            class="cursor-pointer rounded-3xl p-4 border-4 transition-all flex flex-col items-center ${
+              isSel
+                ? 'bg-amber-50 border-amber-400 shadow-md scale-105'
+                : 'bg-slate-50 border-slate-200 hover:border-sky-300'
+            }">
+            <span class="text-4xl mb-1">${c.avatar || '🧒'}</span>
+            <span class="font-black text-slate-800 text-base">${escapeHtml(c.name)}</span>
+            <span class="text-xs font-bold text-orange-600 mt-0.5">累計 ${c.totalPoints} 分</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectWelcomeChild(id) {
+      appState.activeChildId = id;
+      saveAppState();
+      renderWelcomeOverlay();
+      renderAllUI();
+    }
+
+    function enterAdventureIsland() {
+      getAudioCtx();
+      playStarSound();
+      const overlay = document.getElementById('welcome-overlay');
+      overlay.style.opacity = '0';
+      overlay.style.transition = 'opacity 0.35s ease';
+      setTimeout(() => {
+        overlay.style.display = 'none';
+      }, 350);
+      speakGreeting(false);
+    }
+
+    function buildProjectedLabelsDOM() {
+      const layer = document.getElementById('labels-layer');
+      layer.innerHTML = appState.islands.map(isl => `
+        <div id="pill-label-${isl.id}" onclick="focusOnIsland('${isl.id}')" class="island-pill-label">
+          <span class="pill-num">${escapeHtml(isl.num)}</span>
+          <span class="pill-title">${escapeHtml(isl.name)}</span>
+          <span class="pill-progress">0/${isl.tasks.length}</span>
+        </div>
+      `).join('');
+    }
+
+    function openIslandDrawer(islandId) {
+      const isl = appState.islands.find(i => i.id === islandId);
+      if (!isl) return;
+      selectedIslandId = islandId;
+
+      const banner = document.getElementById('drawer-header-banner');
+      banner.className = `p-4 sm:p-5 rounded-t-[1.75rem] text-white relative shrink-0 bg-gradient-to-r ${isl.accentColor}`;
+      document.getElementById('drawer-island-num').textContent = isl.num;
+      document.getElementById('drawer-island-title').textContent = `${isl.name}島`;
+      document.getElementById('drawer-island-desc').textContent = isl.desc;
+
+      renderDrawerTasks();
+
+      const drawer = document.getElementById('island-task-drawer');
+      drawer.classList.remove('translate-y-full', 'md:translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+      drawer.classList.add('translate-y-0', 'md:translate-x-0', 'opacity-100', 'pointer-events-auto');
+    }
+
+    function closeIslandDrawer() {
+      const drawer = document.getElementById('island-task-drawer');
+      drawer.classList.add('translate-y-full', 'md:translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+      drawer.classList.remove('translate-y-0', 'md:translate-x-0', 'opacity-100', 'pointer-events-auto');
+    }
+
+    function renderDrawerTasks() {
+      if (!selectedIslandId) return;
+      const isl = appState.islands.find(i => i.id === selectedIslandId);
+      if (!isl) return;
+
+      const child = getActiveChild();
+      const todayRec = ensureTodayRecord(child);
+      const total = isl.tasks.length;
+      const done = isl.tasks.filter(t => todayRec.completedTasks.includes(t.id)).length;
+      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+
+      document.getElementById('drawer-progress-bar').style.width = `${pct}%`;
+      document.getElementById('drawer-progress-text').textContent = `${done}/${total} (全區 Bonus +${isl.bonusPoints})`;
+
+      const list = document.getElementById('drawer-tasks-container');
+      list.innerHTML = isl.tasks.map(task => {
+        const checked = todayRec.completedTasks.includes(task.id);
+        return `
+          <div class="rounded-2xl p-3 border-2 transition-all flex items-center justify-between gap-2.5 ${
+            checked ? 'bg-emerald-50 border-emerald-400' : 'bg-white border-slate-200 hover:border-sky-300 shadow-sm'
+          }">
+            <div onclick="toggleTaskCompletion('${isl.id}', '${task.id}', event)" class="flex-1 flex items-center gap-3 cursor-pointer">
+              <div class="w-10 h-10 rounded-xl flex items-center justify-center text-xl font-black shrink-0 transition-transform active:scale-90 ${
+                checked ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-300 border-2 border-dashed border-slate-300'
+              }">
+                ${checked ? '✔' : ''}
+              </div>
+              <div>
+                <div class="text-sm sm:text-base font-black leading-snug ${checked ? 'text-emerald-900 line-through opacity-75' : 'text-slate-800'}">
+                  ${escapeHtml(task.title)}
+                </div>
+                <span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[11px] font-black ${
+                  checked ? 'bg-emerald-200 text-emerald-900' : 'bg-amber-100 text-amber-800'
+                }">⭐ +${task.points} 分</span>
+              </div>
+            </div>
+
+            <button onclick="openTaskDemoModal('${isl.id}', '${task.id}')"
+              class="btn-bubbly shrink-0 px-2.5 py-2 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-800 font-black text-xs flex items-center gap-1">
+              <span>👀</span>
+              <span>示範</span>
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleTaskCompletion(islandId, taskId, event) {
+      const child = getActiveChild();
+      const todayRec = ensureTodayRecord(child);
+      const isl = appState.islands.find(i => i.id === islandId);
+      const task = isl?.tasks.find(t => t.id === taskId);
+      if (!isl || !task) return;
+
+      const idx = todayRec.completedTasks.indexOf(taskId);
+      const pts = Number(task.points) || 1;
+      const cx = event?.clientX || window.innerWidth / 2;
+      const cy = event?.clientY || window.innerHeight / 2;
+
+      if (idx === -1) {
+        todayRec.completedTasks.push(taskId);
+        todayRec.pointsEarned += pts;
+        child.totalPoints += pts;
+
+        if (islandGroups[islandId]) {
+          islandGroups[islandId].bounceTimer = 1.0;
+        }
+
+        playStarSound();
+        triggerStarBurst(cx, cy, pts, '任務達成！');
+
+        const allDone = isl.tasks.length > 0 && isl.tasks.every(t => todayRec.completedTasks.includes(t.id));
+        if (allDone && !todayRec.islandBonusAwarded.includes(isl.id)) {
+          const bonusPts = Number(isl.bonusPoints) || 3;
+          todayRec.islandBonusAwarded.push(isl.id);
+          todayRec.pointsEarned += bonusPts;
+          child.totalPoints += bonusPts;
+
+          setTimeout(() => {
+            playFanfareSound();
+            triggerConfetti();
+            triggerStarBurst(window.innerWidth / 2, window.innerHeight * 0.38, bonusPts, `👑 ${isl.name}全區完成！`);
+            const msg = `太棒了！${child.name}征服了${isl.name}島，獲得全區 Bonus 加${bonusPts}分！`;
+            document.getElementById('footer-greeting-text').textContent = msg;
+            speakText(msg);
+            showToast(`👑 恭喜征服「${isl.name}島」！全區 Bonus +${bonusPts} 分！`, 'bonus');
+          }, 420);
+        } else {
+          const p = PRAISE_LIST[Math.floor(Math.random() * PRAISE_LIST.length)];
+          speakText(`${child.name}，${p}`);
+        }
+      } else {
+        todayRec.completedTasks.splice(idx, 1);
+        todayRec.pointsEarned = Math.max(0, todayRec.pointsEarned - pts);
+        child.totalPoints = Math.max(0, child.totalPoints - pts);
+
+        const bIdx = todayRec.islandBonusAwarded.indexOf(isl.id);
+        if (bIdx !== -1) {
+          const bonusPts = Number(isl.bonusPoints) || 3;
+          todayRec.islandBonusAwarded.splice(bIdx, 1);
+          todayRec.pointsEarned = Math.max(0, todayRec.pointsEarned - bonusPts);
+          child.totalPoints = Math.max(0, child.totalPoints - bonusPts);
+          showToast(`已取消勾選並收回全區 Bonus (-${pts + bonusPts}分)`);
+        }
+      }
+
+      saveAppState();
+      renderDrawerTasks();
+      renderAllUI();
+    }
+
+    // =========================================================================
+    // 5. 全域 HUD、進度條與特效渲染
+    // =========================================================================
+    function renderAllUI() {
+      const child = getActiveChild();
+      const todayRec = ensureTodayRecord(child);
+
+      const now = new Date();
+      const wk = ['日', '一', '二', '三', '四', '五', '六'];
+      document.getElementById('hud-date-text').textContent = `${now.getMonth() + 1}/${now.getDate()} (週${wk[now.getDay()]})`;
+      document.getElementById('hud-semester-tag').textContent = appState.semester;
+
+      const renderPills = () => appState.children.map(c => {
+        const active = c.id === appState.activeChildId;
+        return `
+          <button onclick="switchChild('${c.id}')"
+            class="px-2.5 py-1 rounded-full font-black text-xs flex items-center gap-1 transition-all ${
+              active ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+            }">
+            <span>${c.avatar || '🧒'}</span>
+            <span>${escapeHtml(c.name)}</span>
+          </button>
+        `;
+      }).join('');
+      document.getElementById('desktop-child-pills').innerHTML = renderPills();
+      document.getElementById('mobile-child-pills').innerHTML = renderPills();
+
+      document.getElementById('footer-child-avatar').textContent = child.avatar || '🦁';
+      document.getElementById('footer-today-pts').textContent = todayRec.pointsEarned;
+      document.getElementById('footer-total-pts').textContent = child.totalPoints;
+
+      const rewards = [...appState.rewards].sort((a, b) => a.targetPoints - b.targetPoints);
+      const maxPt = rewards[rewards.length - 1]?.targetPoints || 250;
+      const pct = Math.min(100, Math.round((child.totalPoints / maxPt) * 100));
+      document.getElementById('footer-progress-bar').style.width = `${pct}%`;
+
+      const nextStage = rewards.find(r => child.totalPoints < r.targetPoints);
+      document.getElementById('footer-next-stage-hint').textContent = nextStage
+        ? `距第${nextStage.stage}階還差 ${nextStage.targetPoints - child.totalPoints} 分`
+        : '🎉 四階段寶箱全解鎖！';
+
+      const canClaim = rewards.some(r => child.totalPoints >= r.targetPoints && !child.claimedStages.includes(r.stage));
+      const claimDot = document.getElementById('hud-claim-dot');
+      if (canClaim) claimDot.classList.remove('hidden');
+      else claimDot.classList.add('hidden');
+
+      document.getElementById('footer-stage-dots').innerHTML = rewards.map(r => {
+        const ok = child.totalPoints >= r.targetPoints;
+        return `<span class="${ok ? 'text-amber-600 font-black' : ''}">${ok ? '🎁' : '🔒'}第${r.stage}階(${r.targetPoints})</span>`;
+      }).join('');
+    }
+
+    function switchChild(id) {
+      if (appState.activeChildId === id) return;
+      appState.activeChildId = id;
+      saveAppState();
+      renderAllUI();
+      if (selectedIslandId) renderDrawerTasks();
+      speakGreeting(false);
+    }
+
+    function triggerStarBurst(x, y, pts, label) {
+      const el = document.createElement('div');
+      el.className = 'star-burst-anim flex flex-col items-center';
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      el.innerHTML = `
+        <div class="relative flex items-center justify-center">
+          <svg class="w-20 h-20 text-yellow-400 drop-shadow-[0_4px_10px_rgba(245,158,11,0.7)]" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+          </svg>
+          <span class="absolute text-amber-950 font-black text-xl">+${pts}</span>
+        </div>
+        ${label ? `<span class="mt-0.5 px-2.5 py-0.5 rounded-full bg-amber-400 text-amber-950 font-black text-xs shadow whitespace-nowrap">${label}</span>` : ''}
+      `;
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 1350);
+    }
+
+    function triggerConfetti() {
+      const colors = ['#f43f5e', '#f59e0b', '#10b981', '#3b82f6', '#a855f7'];
+      for (let i = 0; i < 32; i++) {
+        const p = document.createElement('div');
+        p.className = 'confetti-piece';
+        p.style.left = `${Math.random() * 100}vw`;
+        p.style.backgroundColor = colors[i % colors.length];
+        p.style.animationDuration = `${1.4 + Math.random() * 1.4}s`;
+        document.body.appendChild(p);
+        setTimeout(() => p.remove(), 3000);
+      }
+    }
+
+    function showToast(msg, type = 'normal') {
+      const container = document.getElementById('toast-container');
+      const t = document.createElement('div');
+      t.className = `${type === 'bonus' ? 'bg-gradient-to-r from-amber-500 to-orange-500' : 'bg-slate-800/95'} text-white px-4 py-2.5 rounded-2xl shadow-xl font-black text-xs sm:text-sm text-center border border-white/30 transition-all duration-300`;
+      t.textContent = msg;
+      container.appendChild(t);
+      setTimeout(() => {
+        t.style.opacity = '0';
+        setTimeout(() => t.remove(), 300);
+      }, 2600);
+    }
+
+    // =========================================================================
+    // 6. 示範說明、特別加分、獎勵兌換、日誌、雲端同步與家長後台邏輯
+    // =========================================================================
+    function openTaskDemoModal(islandId, taskId) {
+      const isl = appState.islands.find(i => i.id === islandId);
+      const task = isl?.tasks.find(t => t.id === taskId);
+      if (!task) return;
+
+      document.getElementById('demo-task-title').textContent = `${isl.num} ${task.title}`;
+      document.getElementById('demo-task-guide').textContent = task.guide || '認真完成這個任務，就能獲得星星喔！';
+
+      document.getElementById('demo-svg-container').innerHTML = `
+        <svg viewBox="0 0 220 90" class="w-52 h-24">
+          <rect x="10" y="15" width="55" height="60" rx="14" fill="#FEF3C7" stroke="#F59E0B" stroke-width="2.5"/>
+          <text x="37" y="48" text-anchor="middle" font-size="22">👀</text>
+          <text x="37" y="66" text-anchor="middle" font-size="9" font-weight="bold" fill="#92400E">看清楚步驟</text>
+          <path d="M72 45 H83" stroke="#94A3B8" stroke-width="3" stroke-linecap="round"/>
+          <rect x="88" y="15" width="55" height="60" rx="14" fill="#E0F2FE" stroke="#0284C7" stroke-width="2.5"/>
+          <text x="115" y="48" text-anchor="middle" font-size="22">💪</text>
+          <text x="115" y="66" text-anchor="middle" font-size="9" font-weight="bold" fill="#075985">自己動手做</text>
+          <path d="M150 45 H161" stroke="#94A3B8" stroke-width="3" stroke-linecap="round"/>
+          <rect x="166" y="15" width="46" height="60" rx="14" fill="#DCFCE7" stroke="#16A34A" stroke-width="2.5"/>
+          <text x="189" y="48" text-anchor="middle" font-size="22">⭐</text>
+          <text x="189" y="66" text-anchor="middle" font-size="9" font-weight="bold" fill="#166534">得 +${task.points} 分</text>
+        </svg>
+      `;
+
+      const mediaBox = document.getElementById('demo-media-container');
+      const mediaBody = document.getElementById('demo-media-content');
+      const url = (task.mediaUrl || '').trim();
+      if (url) {
+        mediaBox.classList.remove('hidden');
+        const yt = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/);
+        if (yt) {
+          mediaBody.innerHTML = `<iframe class="w-full aspect-video" src="https://www.youtube.com/embed/${yt[1]}" frameborder="0" allowfullscreen></iframe>`;
+        } else {
+          mediaBody.innerHTML = `<img src="${escapeHtml(url)}" class="w-full max-h-56 object-contain mx-auto" onerror="this.parentElement.innerHTML='<p class=\\'p-3 text-xs text-slate-500 text-center\\'>圖片網址無法顯示</p>'" />`;
+        }
+      } else {
+        mediaBox.classList.add('hidden');
+        mediaBody.innerHTML = '';
+      }
+
+      openModal('demo-modal');
+    }
+
+    function openBonusModal() {
+      const child = getActiveChild();
+      document.getElementById('bonus-child-name').textContent = child.name;
+      document.getElementById('bonus-reason-input').value = '';
+      setBonusPoints(1);
+      openModal('bonus-modal');
+    }
+
+    function selectBonusTag(txt) {
+      document.getElementById('bonus-reason-input').value = txt;
+    }
+
+    function setBonusPoints(pt) {
+      selectedBonusPoints = pt;
+      document.querySelectorAll('.bonus-pt-btn').forEach(b => {
+        b.className = Number(b.dataset.pt) === pt
+          ? 'bonus-pt-btn py-2 rounded-xl font-black border-2 border-rose-400 bg-rose-500 text-white'
+          : 'bonus-pt-btn py-2 rounded-xl font-black border-2 border-slate-200 bg-slate-50 text-slate-700';
+      });
+    }
+
+    function submitExtraBonus() {
+      const reason = document.getElementById('bonus-reason-input').value.trim() || '特別表現優良！';
+      const pts = Number(selectedBonusPoints) || 1;
+      const child = getActiveChild();
+      const todayRec = ensureTodayRecord(child);
+      const now = new Date();
+      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+      todayRec.extraBonuses.push({ id: 'eb_' + Date.now(), reason, points: pts, time: timeStr });
+      todayRec.pointsEarned += pts;
+      child.totalPoints += pts;
+
+      saveAppState();
+      closeModal('bonus-modal');
+      renderAllUI();
+
+      playFanfareSound();
+      triggerConfetti();
+      triggerStarBurst(window.innerWidth / 2, window.innerHeight * 0.45, pts, '🌟 特別表現加分！');
+      const msg = `哇！${child.name}因為${reason}，獲得特別加分${pts}分！真是太棒了！`;
+      document.getElementById('footer-greeting-text').textContent = msg;
+      speakText(msg);
+      showToast(`🌟 已為 ${child.name} 加上 ${pts} 分！`, 'bonus');
+    }
+
+    function openRewardsModal() {
+      const child = getActiveChild();
+      document.getElementById('rewards-modal-points').textContent = child.totalPoints;
+      document.getElementById('wish-child-name').textContent = child.name;
+      document.getElementById('wish-content-input').value = child.wishList?.content || '';
+      document.getElementById('wish-updated-date').textContent =
+        child.wishList?.updatedAt ? `許願日期：${child.wishList.updatedAt}` : '開學前夕許願並記錄';
+
+      const rewards = [...appState.rewards].sort((a, b) => a.stage - b.stage);
+      document.getElementById('rewards-stages-list').innerHTML = rewards.map(r => {
+        const unlocked = child.totalPoints >= r.targetPoints;
+        const claimed = child.claimedStages.includes(r.stage);
+        const diff = Math.max(0, r.targetPoints - child.totalPoints);
+
+        return `
+          <div class="rounded-2xl p-4 border-2 flex flex-wrap items-center justify-between gap-3 ${
+            claimed ? 'bg-emerald-50 border-emerald-300' : unlocked ? 'bg-amber-50 border-amber-400 shadow-sm' : 'bg-slate-50 border-slate-200'
+          }">
+            <div class="flex items-start gap-3">
+              <div class="w-11 h-11 rounded-2xl bg-white shadow-sm flex items-center justify-center text-2xl shrink-0">${r.icon || '🎁'}</div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-black text-slate-800 text-base">${escapeHtml(r.title)}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 text-xs font-black">${r.targetPoints} 分</span>
+                </div>
+                <p class="text-xs sm:text-sm font-bold text-slate-700 mt-1">${escapeHtml(r.desc)}</p>
+              </div>
+            </div>
+            <div>
+              ${claimed
+                ? '<span class="px-3.5 py-2 rounded-xl bg-emerald-500 text-white font-black text-xs">✅ 已領取</span>'
+                : unlocked
+                ? `<button onclick="claimStageReward(${r.stage})" class="btn-bubbly px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-xs">🎉 領取獎勵</button>`
+                : `<span class="px-3 py-1.5 rounded-xl bg-slate-200 text-slate-600 font-black text-xs">🔒 還差 ${diff} 分</span>`
+              }
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      openModal('rewards-modal');
+    }
+
+    function claimStageReward(stage) {
+      const child = getActiveChild();
+      if (!child.claimedStages.includes(stage)) {
+        child.claimedStages.push(stage);
+        saveAppState();
+        playFanfareSound();
+        triggerConfetti();
+        speakText(`恭喜${child.name}領取第${stage}階段獎勵！`);
+        showToast(`🎊 恭喜解鎖第 ${stage} 階段獎勵！`, 'bonus');
+        openRewardsModal();
+        renderAllUI();
+      }
+    }
+
+    function saveWishList() {
+      const child = getActiveChild();
+      child.wishList = {
+        content: document.getElementById('wish-content-input').value.trim(),
+        updatedAt: getTodayDateString()
+      };
+      saveAppState();
+      playStarSound();
+      speakText(`${child.name}的終極願望已經記錄在島嶼系統裡囉！`);
+      showToast('🌠 終極願望清單已儲存！');
+      openRewardsModal();
+    }
+
+    function openHistoryModal() {
+      const child = getActiveChild();
+      const dates = Object.keys(child.dailyRecords || {}).sort((a, b) => b.localeCompare(a));
+      const box = document.getElementById('history-logs-container');
+
+      box.innerHTML = dates.map(d => {
+        const rec = child.dailyRecords[d];
+        const doneTitles = [];
+        appState.islands.forEach(isl => {
+          isl.tasks.forEach(t => {
+            if (rec.completedTasks?.includes(t.id)) doneTitles.push(t.title);
+          });
+        });
+        return `
+          <div class="rounded-2xl p-3.5 border-2 ${d === getTodayDateString() ? 'bg-sky-50 border-sky-300' : 'bg-slate-50 border-slate-200'}">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="font-black text-slate-800 text-sm">${d} ${d === getTodayDateString() ? '(今天)' : ''}</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-amber-950 font-black text-xs">+${rec.pointsEarned || 0} 分</span>
+            </div>
+            <div class="text-xs font-bold text-slate-600">完成任務 (${doneTitles.length}項)：${doneTitles.length ? doneTitles.join('、') : '尚無'}</div>
+            ${rec.extraBonuses?.length ? `
+              <div class="mt-1.5 pt-1.5 border-t border-slate-200 space-y-0.5">
+                ${rec.extraBonuses.map(eb => `<div class="text-xs font-bold text-rose-600">🌟 ${escapeHtml(eb.reason)} (+${eb.points}分)</div>`).join('')}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+
+      openModal('history-modal');
+    }
+
+    // --- 家長後台 ---
+    function openParentModal(defaultTab = 'profiles') {
+      document.getElementById('parent-pin-input').value = '';
+      document.getElementById('parent-pin-error').classList.add('hidden');
+      if (!appState.parentPin || parentUnlocked) {
+        unlockParentSettings(defaultTab);
+      } else {
+        document.getElementById('parent-pin-gate').classList.remove('hidden');
+        document.getElementById('parent-settings-body').classList.add('hidden');
+      }
+      openModal('parent-modal');
+    }
+
+    function verifyParentPin() {
+      if (document.getElementById('parent-pin-input').value.trim() === appState.parentPin) {
+        parentUnlocked = true;
+        unlockParentSettings('profiles');
+      } else {
+        document.getElementById('parent-pin-error').classList.remove('hidden');
+      }
+    }
+
+    function quickDemoUnlock() {
+      parentUnlocked = true;
+      unlockParentSettings('profiles');
+    }
+
+    function unlockParentSettings(tab = 'profiles') {
+      document.getElementById('parent-pin-gate').classList.add('hidden');
+      document.getElementById('parent-settings-body').classList.remove('hidden');
+      switchParentTab(tab);
+    }
+
+    function switchParentTab(tab) {
+      document.querySelectorAll('.ptab-btn').forEach(b => b.className = 'ptab-btn flex-1 py-2 px-2 rounded-xl font-black text-xs text-slate-600');
+      const activeBtn = document.getElementById(`ptab-${tab}`);
+      if (activeBtn) activeBtn.className = 'ptab-btn flex-1 py-2 px-2 rounded-xl font-black text-xs bg-white text-slate-800 shadow';
+      document.querySelectorAll('.pview-section').forEach(s => s.classList.add('hidden'));
+      document.getElementById(`pview-${tab}`).classList.remove('hidden');
+
+      if (tab === 'profiles') renderParentProfiles();
+      if (tab === 'tasks') initParentTasks();
+      if (tab === 'rewards') renderParentRewards();
+      if (tab === 'cloud') renderParentCloud();
+      if (tab === 'system') renderParentSystem();
+    }
+
+    function renderParentProfiles() {
+      document.getElementById('setting-semester-input').value = appState.semester;
+      const avatars = ['🦁', '🐰', '🐻', '🦊', '🐼', '🐶', '🐱', '🦄', '🦖', '🐧'];
+      document.getElementById('parent-children-list').innerHTML = appState.children.map(c => `
+        <div class="flex flex-wrap items-center gap-2 bg-white p-2.5 rounded-xl border border-slate-200">
+          <select onchange="updateChildAvatar('${c.id}', this.value)" class="text-lg p-1 rounded-lg bg-slate-100">
+            ${avatars.map(a => `<option value="${a}" ${c.avatar === a ? 'selected' : ''}>${a}</option>`).join('')}
+          </select>
+          <input type="text" value="${escapeHtml(c.name)}" onchange="updateChildName('${c.id}', this.value)" class="flex-1 min-w-[100px] px-2.5 py-1 rounded-lg border border-slate-300 font-black text-xs" />
+          <span class="text-xs font-bold text-orange-600">累計 ${c.totalPoints} 分</span>
+          ${appState.children.length > 1 ? `<button onclick="deleteChildProfile('${c.id}')" class="px-2 py-1 rounded-lg bg-red-100 text-red-600 font-black text-xs">刪除</button>` : ''}
+        </div>
+      `).join('');
+    }
+
+    function setSemesterPreset(v) {
+      document.getElementById('setting-semester-input').value = v;
+      saveSemesterName();
+    }
+    function saveSemesterName() {
+      const v = document.getElementById('setting-semester-input').value.trim();
+      if (v) { appState.semester = v; saveAppState(); renderAllUI(); showToast(`📅 已更新為「${v}」`); }
+    }
+    function updateChildName(id, name) {
+      const c = appState.children.find(x => x.id === id);
+      if (c && name.trim()) { c.name = name.trim(); saveAppState(); renderAllUI(); renderWelcomeOverlay(); }
+    }
+    function updateChildAvatar(id, av) {
+      const c = appState.children.find(x => x.id === id);
+      if (c) { c.avatar = av; saveAppState(); renderAllUI(); renderWelcomeOverlay(); }
+    }
+    function addNewChildProfile() {
+      appState.children.push(createInitialChild('child_' + Date.now(), `${appState.children.length + 1}寶`, '🐻'));
+      saveAppState(); renderParentProfiles(); renderAllUI(); renderWelcomeOverlay();
+    }
+    function deleteChildProfile(id) {
+      if (appState.children.length <= 1) return;
+      appState.children = appState.children.filter(c => c.id !== id);
+      if (appState.activeChildId === id) appState.activeChildId = appState.children[0].id;
+      saveAppState(); renderParentProfiles(); renderAllUI(); renderWelcomeOverlay();
+    }
+
+    function initParentTasks() {
+      const sel = document.getElementById('parent-island-select');
+      sel.innerHTML = appState.islands.map(i => `<option value="${i.id}">${i.num} ${escapeHtml(i.name)}島</option>`).join('');
+      renderParentTasksEditor();
+    }
+
+    function renderParentTasksEditor() {
+      const isl = appState.islands.find(i => i.id === document.getElementById('parent-island-select').value);
+      if (!isl) return;
+      document.getElementById('parent-island-bonus-input').value = isl.bonusPoints;
+      document.getElementById('parent-tasks-editor-list').innerHTML = isl.tasks.map((t, idx) => `
+        <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200 space-y-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-black text-slate-400">#${idx + 1}</span>
+            <input type="text" value="${escapeHtml(t.title)}" onchange="updateTaskField('${isl.id}', '${t.id}', 'title', this.value)" class="flex-1 min-w-[140px] px-2.5 py-1 rounded-xl border border-slate-300 font-black text-xs bg-white" />
+            <input type="number" min="1" max="20" value="${t.points}" onchange="updateTaskField('${isl.id}', '${t.id}', 'points', Number(this.value))" class="w-12 px-1.5 py-1 rounded-xl border border-slate-300 text-center font-black text-xs bg-white" />
+            <button onclick="deleteTaskFromIsland('${isl.id}', '${t.id}')" class="px-2 py-1 rounded-lg bg-red-100 text-red-600 font-black text-xs">刪除</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input type="text" value="${escapeHtml(t.guide || '')}" placeholder="步驟文字說明" onchange="updateTaskField('${isl.id}', '${t.id}', 'guide', this.value)" class="px-2.5 py-1 rounded-xl border border-slate-300 text-xs font-bold bg-white" />
+            <input type="text" value="${escapeHtml(t.mediaUrl || '')}" placeholder="示範圖片或YouTube網址" onchange="updateTaskField('${isl.id}', '${t.id}', 'mediaUrl', this.value)" class="px-2.5 py-1 rounded-xl border border-slate-300 text-xs font-bold bg-white" />
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function updateIslandBonusPoints() {
+      const isl = appState.islands.find(i => i.id === document.getElementById('parent-island-select').value);
+      if (isl) { isl.bonusPoints = Number(document.getElementById('parent-island-bonus-input').value) || 0; saveAppState(); renderDrawerTasks(); }
+    }
+    function updateTaskField(islId, tId, f, v) {
+      const isl = appState.islands.find(i => i.id === islId);
+      const t = isl?.tasks.find(x => x.id === tId);
+      if (t) { t[f] = v; saveAppState(); renderDrawerTasks(); }
+    }
+    function addNewTaskToIsland() {
+      const isl = appState.islands.find(i => i.id === document.getElementById('parent-island-select').value);
+      if (isl) {
+        isl.tasks.push({ id: 't_' + Date.now(), title: '新生活任務', points: 1, guide: '認真完成任務獲得星星！', mediaUrl: '' });
+        saveAppState(); renderParentTasksEditor(); renderDrawerTasks();
+      }
+    }
+    function deleteTaskFromIsland(islId, tId) {
+      const isl = appState.islands.find(i => i.id === islId);
+      if (isl) { isl.tasks = isl.tasks.filter(x => x.id !== tId); saveAppState(); renderParentTasksEditor(); renderDrawerTasks(); }
+    }
+
+    function renderParentRewards() {
+      document.getElementById('parent-rewards-editor-list').innerHTML = appState.rewards.map((r, i) => `
+        <div class="bg-amber-50/70 p-3 rounded-2xl border border-amber-200 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-black text-amber-900 text-xs">${r.icon} ${escapeHtml(r.title)}</span>
+            <div class="flex items-center gap-1">
+              <span class="text-xs font-bold">目標分:</span>
+              <input type="number" id="rew-pt-${i}" value="${r.targetPoints}" class="w-16 px-2 py-1 rounded-lg border border-amber-300 text-center font-black text-xs bg-white" />
+            </div>
+          </div>
+          <input type="text" id="rew-desc-${i}" value="${escapeHtml(r.desc)}" class="w-full px-2.5 py-1.5 rounded-xl border border-amber-300 font-bold text-xs bg-white" />
+        </div>
+      `).join('');
+    }
+    function saveParentRewards() {
+      appState.rewards.forEach((r, i) => {
+        r.targetPoints = Number(document.getElementById(`rew-pt-${i}`).value) || r.targetPoints;
+        r.desc = document.getElementById(`rew-desc-${i}`).value.trim() || r.desc;
+      });
+      saveAppState(); renderAllUI(); showToast('🎁 階段獎勵已更新！');
+    }
+
+    // --- 雲端同步設定分頁 ---
+    function renderParentCloud() {
+      document.getElementById('firebase-db-url-input').value = firebaseDbUrl || '';
+      if (lastCloudSyncLabel) {
+        document.getElementById('cloud-last-sync-time').textContent = lastCloudSyncLabel;
+      }
+      updateSyncStatusUI(firebaseDbUrl ? 'connected' : 'local');
+    }
+
+    async function connectAndSaveFirebase() {
+      const raw = document.getElementById('firebase-db-url-input').value;
+      const cleanUrl = normalizeFirebaseUrl(raw);
+      if (!cleanUrl) {
+        showToast('⚠️ 請先貼上您的 Firebase Realtime Database 網址');
+        return;
+      }
+      firebaseDbUrl = cleanUrl;
+      document.getElementById('firebase-db-url-input').value = cleanUrl;
+      localStorage.setItem(FIREBASE_URL_KEY, cleanUrl);
+
+      const result = await pullStateFromFirebase(false, false);
+      if (result === 'empty') {
+        // 雲端尚無資料，自動將目前裝置的資料初始化上傳
+        const ok = await pushStateToFirebase(false);
+        if (ok) {
+          showToast('☁️ 連線成功！已將本機家庭資料初始化上傳至雲端', 'bonus');
+        }
+      } else if (result === 'has_data') {
+        showToast('☁️ 雲端連線成功！已與您的 Firebase 資料庫同步', 'bonus');
+      }
+    }
+
+    async function manualPushToFirebase() {
+      if (!firebaseDbUrl) {
+        showToast('⚠️ 請先輸入並測試連線 Firebase 網址');
+        return;
+      }
+      appState.updatedAt = Date.now();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      const ok = await pushStateToFirebase(false);
+      if (ok) showToast('⬆️ 已成功將本機最新資料上傳覆蓋雲端！', 'bonus');
+    }
+
+    async function manualPullFromFirebase() {
+      if (!firebaseDbUrl) {
+        showToast('⚠️ 請先輸入並測試連線 Firebase 網址');
+        return;
+      }
+      await pullStateFromFirebase(true, false);
+    }
+
+    function disconnectFirebase() {
+      firebaseDbUrl = '';
+      localStorage.removeItem(FIREBASE_URL_KEY);
+      document.getElementById('firebase-db-url-input').value = '';
+      document.getElementById('cloud-last-sync-time').textContent = '已中斷雲端連線，目前為純本機模式';
+      updateSyncStatusUI('local');
+      showToast('已切回純本機儲存模式');
+    }
+
+    function handleSyncBadgeClick() {
+      if (firebaseDbUrl) {
+        pullStateFromFirebase(false, false);
+      } else {
+        openParentModal('cloud');
+      }
+    }
+
+    function copyFirebaseRules() {
+      const rules = document.getElementById('firebase-rules-snippet').textContent;
+      copyTextToClipboard(rules, '📋 已複製 Firebase 永久安全規則！');
+    }
+
+    function renderParentSystem() {
+      const c = getActiveChild();
+      document.getElementById('manual-total-points-input').value = c.totalPoints;
+      document.getElementById('new-pin-input').value = appState.parentPin || '';
+      document.getElementById('pin-status-label').textContent = appState.parentPin ? `目前密碼：${appState.parentPin}` : '目前已關閉密碼鎖';
+    }
+    function updateParentPin() {
+      appState.parentPin = document.getElementById('new-pin-input').value.trim();
+      saveAppState(); renderParentSystem(); showToast('🔐 密碼設定已更新');
+    }
+    function applyManualTotalPoints() {
+      const c = getActiveChild();
+      c.totalPoints = Math.max(0, Number(document.getElementById('manual-total-points-input').value) || 0);
+      saveAppState(); renderAllUI(); showToast(`已將 ${c.name} 總分調整為 ${c.totalPoints} 分`);
+    }
+
+    // --- 一鍵分享與本機備份匯出/匯入 ---
+    function getCleanBaseUrl() {
+      return window.location.origin + window.location.pathname;
+    }
+
+    function openShareModal() {
+      const cleanUrl = getCleanBaseUrl();
+      const text = `🏝️ 推薦一個超可愛的「生活冒險島 3D」親子生活常規互動地圖！\n孩子每天完成刷牙、吃飯、收玩具、寫作業都能得星星闖關、兌換獎勵寶箱喔～\n👉 點擊網址直接開啟：${cleanUrl}\n🔑 貼心提示：每個家庭資料各自獨立儲存，家長後台預設密碼為 0000，可自行修改任務與願望清單！`;
+      document.getElementById('share-message-text').value = text;
+      updateSyncStatusUI(firebaseDbUrl ? 'connected' : 'local');
+      openModal('share-modal');
+    }
+
+    function copyFamilySyncLink() {
+      if (!firebaseDbUrl) {
+        showToast('⚠️ 請先在「設定 ＞ ☁️ 雲端同步」綁定 Firebase 網址喔！');
+        closeModal('share-modal');
+        openParentModal('cloud');
+        return;
+      }
+      const syncLink = `${getCleanBaseUrl()}?fb=${encodeURIComponent(firebaseDbUrl)}`;
+      const msg = `👨‍👩‍👧‍👦 這是我們家的「生活冒險島」專屬雲端同步連結，點開就會自動連線同步寶貝的每日積分與獎勵進度喔：\n${syncLink}`;
+      copyTextToClipboard(msg, '📲 已複製家人專屬同步連結！傳給家人點開即自動連線', 'bonus');
+    }
+
+    function copyShareMessage() {
+      const text = document.getElementById('share-message-text').value;
+      copyTextToClipboard(text, '📋 已複製公開推薦文案與網址，快貼給其他家長吧！', 'bonus');
+    }
+
+    function copyTextToClipboard(text, successMsg, toastType = 'normal') {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, 99999);
+      try {
+        document.execCommand('copy');
+        playStarSound();
+        showToast(successMsg, toastType);
+      } catch (e) {
+        showToast('複製失敗，請手動選取複製喔！');
+      }
+      ta.remove();
+    }
+
+    function exportBackupData() {
+      try {
+        const dataStr = JSON.stringify(appState, null, 2);
+        const blob = new Blob([dataStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `生活冒險島備份_${getTodayDateString()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('📤 家庭備份檔已下載！');
+      } catch (e) {
+        showToast('匯出失敗，請稍後再試');
+      }
+    }
+
+    function importBackupData(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed.children || !parsed.islands) {
+            showToast('備份檔格式不正確！');
+            return;
+          }
+          appState = parsed;
+          appState.onboardingCompleted = true;
+          saveAppState();
+          buildProjectedLabelsDOM();
+          renderAllUI();
+          renderParentSystem();
+          showToast('📥 家庭資料已成功還原！', 'bonus');
+        } catch (err) {
+          showToast('讀取備份檔失敗，請確認檔案是否完整');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // 通用彈窗與轉義
+    function openModal(id) {
+      const el = document.getElementById(id);
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    document.querySelectorAll('[id$="-modal"]').forEach(m => {
+      m.addEventListener('click', e => { if (e.target === m) closeModal(m.id); });
+    });
+
+    // =========================================================================
+    // 7. 啟動主程式 (含 URL 參數自動綁定 Firebase 與背景輪詢同步)
+    // =========================================================================
+    window.onload = async function () {
+      initThreeScene();
+      buildProjectedLabelsDOM();
+
+      // 檢查網址是否帶有 ?fb= 家人專屬同步參數
+      const urlParams = new URLSearchParams(window.location.search);
+      const paramFb = urlParams.get('fb');
+      if (paramFb) {
+        const cleanUrl = normalizeFirebaseUrl(paramFb);
+        if (cleanUrl) {
+          firebaseDbUrl = cleanUrl;
+          localStorage.setItem(FIREBASE_URL_KEY, cleanUrl);
+          // 清除網址列參數保持整潔，避免誤分享私人網址
+          window.history.replaceState({}, document.title, getCleanBaseUrl());
+          const res = await pullStateFromFirebase(true, true);
+          if (res === 'has_data') {
+            appState.onboardingCompleted = true;
+            showToast('☁️ 已自動連線並同步家庭雲端進度！', 'bonus');
+          }
+        }
+      } else if (firebaseDbUrl) {
+        await pullStateFromFirebase(false, true);
+      }
+
+      updateSyncStatusUI(firebaseDbUrl ? 'connected' : 'local');
+      initWelcomeScreen();
+      updateVoiceButtons();
+      renderAllUI();
+      animateLoop();
+
+      // 每 4 秒背景檢查一次雲端是否有其他家人裝置的更新
+      setInterval(() => {
+        if (firebaseDbUrl && !document.hidden) {
+          pullStateFromFirebase(false, true);
+        }
+      }, 4000);
+
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.getVoices();
+        window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+      }
+    };
+  </script>
+</body>
+</html>
